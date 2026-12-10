@@ -31,6 +31,10 @@ Komutlar:
 - iOS Release (yeniden derlemeden, son başarılı iOS CI IPA'sı): `gh workflow run ios-release.yml -f version=x.y.z`
 
 ## ŞU AN YARIM (2026-11-18) — ilk iş bunlar
+0. **(2026-12-10) Dal `fix/windows-small-deferred` (`7ef51a1`, gönderildi):** ertelenen küçük Windows maddeleri
+   #22/#23/#24 + iPhone ret nedenlerinin yerelleştirilmiş mesajları. Yerelde Core 340 + Platform 239 test geçti.
+   Yapılacak: `windows.yml` sonucunu kontrol et (`gh run list --branch fix/windows-small-deferred`) → yeşilse
+   main'e hızlı ileri birleştir (Efe önceki dalda birleştirmeyi onaylamıştı; bu dal için sor) → STATUS'tan bu maddeyi sil.
 1. **Cihaz denemesi (Efe):** Windows 0.3.0 bu PC'de kurulu. iOS 0.3.0: GitHub Release `v0.3.0` (`8f77917`) ya da
    `dist\WinDrop-unsigned.ipa` (aynı dosya, SHA256 `7e5c4e9e…`). IPA artık App Group yetkisini ad-hoc imzayla
    taşıyor → Sideloadly/SideStore grubu görür, uygulama ile paylaşım uzantısı tek kimlik olmalı (Ayarlar > Tanılama
