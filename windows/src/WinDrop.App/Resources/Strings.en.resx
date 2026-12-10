@@ -69,6 +69,7 @@
   <data name="Settings.AutoStart" xml:space="preserve"><value>Start with Windows</value></data>
   <data name="Settings.PairedDevices" xml:space="preserve"><value>Paired devices</value></data>
   <data name="Settings.NoDevices" xml:space="preserve"><value>No paired devices.</value></data>
+  <data name="Shell.SendToDescription" xml:space="preserve"><value>Send with WinDrop</value></data>
   <data name="Settings.KindPaired" xml:space="preserve"><value>Paired</value></data>
   <data name="Settings.KindFamiliar" xml:space="preserve"><value>Known</value></data>
   <data name="Settings.LastSeen" xml:space="preserve"><value>Last seen: {0}</value></data>
@@ -115,7 +116,11 @@
   <data name="Err.PhoneNoResponse" xml:space="preserve"><value>The phone didn’t respond.</value></data>
   <data name="Err.OfferNoResponse" xml:space="preserve"><value>The other device didn’t respond to the offer.</value></data>
   <data name="Err.RejectedByPeer" xml:space="preserve"><value>The other device declined.</value></data>
-  <data name="Err.RejectedByPeerReason" xml:space="preserve"><value>The other device declined ({0}).</value></data>
+  <data name="Err.RejectBusy" xml:space="preserve"><value>The other device is busy right now (waiting on another offer or mid-transfer).</value></data>
+  <data name="Err.RejectSilenced" xml:space="preserve"><value>The other device has temporarily silenced offers from this computer; try again in a little while.</value></data>
+  <data name="Err.RejectRateLimited" xml:space="preserve"><value>The other device declined because offers arrived too often; try again in a little while.</value></data>
+  <data name="Err.RejectNoSpace" xml:space="preserve"><value>The other device doesn’t have enough free space.</value></data>
+  <data name="Err.RejectTimeout" xml:space="preserve"><value>The offer wasn’t answered in time on the other device.</value></data>
   <data name="Err.NoDiskSpace" xml:space="preserve"><value>There isn’t enough free space on the drive that holds the download folder.</value></data>
   <data name="Err.PathNoHotspotSupport" xml:space="preserve"><value>The iPhone doesn’t support the hotspot route and isn’t connected to a Wi-Fi network. No route available.</value></data>
   <data name="Err.PathNoHotspotInVersion" xml:space="preserve"><value>The iPhone isn’t connected to a Wi-Fi network and the hotspot route isn’t available in this version. No route available.</value></data>

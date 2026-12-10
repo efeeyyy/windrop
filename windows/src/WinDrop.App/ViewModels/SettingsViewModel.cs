@@ -207,7 +207,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             _settings.Save();
-            if (_shell is not null) _shell.Apply(_settings);
+            if (_shell is not null) _shell.Apply(_settings, Strings.Get("Shell.SendToDescription"));
             else AppLog.Write("ayrı deneme örneği (WINDROP_INSTANCE): SendTo/otomatik başlatma kısayolları değiştirilmedi.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException

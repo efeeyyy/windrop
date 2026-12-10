@@ -75,6 +75,7 @@
   <data name="Settings.AutoStart" xml:space="preserve"><value>Windows ile başlat</value></data>
   <data name="Settings.PairedDevices" xml:space="preserve"><value>Eşli cihazlar</value></data>
   <data name="Settings.NoDevices" xml:space="preserve"><value>Eşli cihaz yok.</value></data>
+  <data name="Shell.SendToDescription" xml:space="preserve"><value>WinDrop ile gönder</value></data>
   <data name="Settings.KindPaired" xml:space="preserve"><value>Eşli</value></data>
   <data name="Settings.KindFamiliar" xml:space="preserve"><value>Tanıdık</value></data>
   <data name="Settings.LastSeen" xml:space="preserve"><value>Son görülme: {0}</value></data>
@@ -127,7 +128,11 @@
   <data name="Err.PhoneNoResponse" xml:space="preserve"><value>Telefon yanıt vermedi.</value></data>
   <data name="Err.OfferNoResponse" xml:space="preserve"><value>Karşı cihaz teklife yanıt vermedi.</value></data>
   <data name="Err.RejectedByPeer" xml:space="preserve"><value>Karşı cihaz reddetti.</value></data>
-  <data name="Err.RejectedByPeerReason" xml:space="preserve"><value>Karşı cihaz reddetti ({0}).</value></data>
+  <data name="Err.RejectBusy" xml:space="preserve"><value>Karşı cihaz şu an meşgul (başka bir teklifi bekliyor ya da aktarım sürüyor).</value></data>
+  <data name="Err.RejectSilenced" xml:space="preserve"><value>Karşı cihaz bu bilgisayardan gelen teklifleri geçici olarak sessize aldı; biraz sonra yeniden deneyin.</value></data>
+  <data name="Err.RejectRateLimited" xml:space="preserve"><value>Karşı cihaz çok sık teklif geldiği için reddetti; biraz sonra yeniden deneyin.</value></data>
+  <data name="Err.RejectNoSpace" xml:space="preserve"><value>Karşı cihazda yeterli boş alan yok.</value></data>
+  <data name="Err.RejectTimeout" xml:space="preserve"><value>Karşı cihazda teklif zamanında yanıtlanmadı.</value></data>
   <data name="Err.NoDiskSpace" xml:space="preserve"><value>İndirme klasörünün bulunduğu sürücüde yeterli boş alan yok.</value></data>
   <data name="Err.PathNoHotspotSupport" xml:space="preserve"><value>iPhone etkin nokta yolunu desteklemiyor ve bir Wi-Fi ağına bağlı değil. Yol yok.</value></data>
   <data name="Err.PathNoHotspotInVersion" xml:space="preserve"><value>iPhone bir Wi-Fi ağına bağlı değil ve etkin nokta yolu bu sürümde kullanılamıyor. Yol yok.</value></data>

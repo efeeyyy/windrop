@@ -8,6 +8,8 @@ Doğrulama: `dotnet build windows\WinDrop.slnx` 0 uyarı / 0 hata; `dotnet test 
 Betikler yalnız `-DryRun` + geçici `-InstallRoot/-StartMenuPath/-SendToPath/-SkipRegistry` ile denendi (gerçek kurulum, kısayol, HKCU ve çalışan WinDrop'a dokunulmadı).
 Canlı (çalışan uygulamaya `QUIT` gönderen) kapatma denenmedi: makinedeki çalışan örnek gerçek kurulum. `QUIT` yolu yalnız kod okumasıyla doğrulandı (boru adı iki tarafta aynı).
 
+Güncelleme 2026-12-10: #22, #23, #24 yapıldı (aşağıdaki tabloda) ve iPhone ret nedenleri eşlemesi eklendi (tablonun altında); Platform testleri 211 → 239.
+
 Sayım (47 işlem gerektiren bulgu; #17, #29, #31 olumlu/kontrol notu): **37 tam yapıldı, 8 kısmen, 2 yapılmadı**. Bu turda yalnız iki küçük temizlik eklendi (aşağıda "Bu turda").
 
 ## Bulgu → durum
@@ -34,9 +36,9 @@ Sayım (47 işlem gerektiren bulgu; #17, #29, #31 olumlu/kontrol notu): **37 tam
 | 19 Ayar doğrulama / kayıt hatası | yapıldı | Satır içi doğrulama (klasör, MB 1..1 TB, relay biçimi), klasör oluşturma, kayıt hatasında eski değerler geri yüklenir (`SettingsViewModel`) |
 | 20 `LostFocus` + Enter | yapıldı | `UpdateSourceTrigger=PropertyChanged`, MB kutusu metin (`AutoAcceptMaxText`) |
 | 21 Ayarlar kaydırma | yapıldı | İçerik `ScrollViewer`, cihaz listesi `MaxHeight=190`, Kaydet/Vazgeç altta sabit, `MaxHeight = WorkArea - 32` (`SettingsWindow.xaml(.cs)`) |
-| 22 `IsAutoStartEnabled` büyük/küçük harf | kısmen | `Platform\ShellIntegration.cs:114` karşılaştırma `OrdinalIgnoreCase`; StartupApproved durumu okunmuyor |
-| 23 Deney örneği gerçek kayıtlara dokunuyor | yapıldı (kısmen günlük) | `WINDROP_INSTANCE` doluysa `ShellIntegration` kullanılmaz (`App.OpenSettings`). Günlük dosyası hâlâ ortak |
-| 24 SendTo açıklaması sabit TR | kısmen | `install.ps1` UI diline göre; `ShellIntegration.cs:75` (Platform) hâlâ sabit Türkçe |
+| 22 `IsAutoStartEnabled` büyük/küçük harf | yapıldı | `Platform\ShellIntegration.cs` karşılaştırma `OrdinalIgnoreCase`. 2026-12-10 yapıldı: `StartupApproved\Run` (REG_BINARY, ilk bayt tek = devre dışı) da okunuyor; `EnableAutoStart` Görev Yöneticisi devre dışı kaydını siliyor; anahtar yolu enjekte edilebilir (testler geçici HKCU alt anahtarında) |
+| 23 Deney örneği gerçek kayıtlara dokunuyor | yapıldı | `WINDROP_INSTANCE` doluysa `ShellIntegration` kullanılmaz (`App.OpenSettings`). 2026-12-10 yapıldı: günlük dosyası `app-<örnek>.log` (güvensiz karakterler `_`, en çok 40 karakter; `AppLog` + `RollingFileLog.AppLogFileName`); değişken boşsa `app.log` aynen |
+| 24 SendTo açıklaması sabit TR | yapıldı | `install.ps1` UI diline göre. 2026-12-10 yapıldı: `ShellIntegration.CreateSendToShortcut(description)` / `Apply(settings, sendToDescription)` açıklamayı dışarıdan alır; App `Shell.SendToDescription` (TR+EN resx) verir |
 | 25 MessageBox / diyalog dili | kısmen | Evet/Hayır onayları `Views\ConfirmDialog.cs` ile uygulama dilinde (varsayılan Hayır). `OpenFileDialog/OpenFolderDialog` düğmeleri hâlâ OS dilinde (Win32 ortak diyalog; başlıkları uygulama dilinde) |
 | 26 "Yeniden başlatınca…" iki dilli | **yapılmadı** | `Settings.LangRestartNote` iki dilde de "TR / EN"; kasıtlı olabilir, tasarım kararı |
 | 27 Dilbilgisi | kısmen | `Transfer.To/From` "Alıcı: / Gönderen:", tekil/çoğul (`Strings.Plural`, `.One` anahtarları), `Relay.Timeout` ayrıldı. `Err.*` metinlerinde `'` / `’` karışıklığı duruyor (kozmetik) |
@@ -62,6 +64,8 @@ Sayım (47 işlem gerektiren bulgu; #17, #29, #31 olumlu/kontrol notu): **37 tam
 | 49 ExecutionPolicy / MOTW | yapıldı | `docs\INSTALL.md` ve betik başlıkları `-ExecutionPolicy Bypass -File` komutunu verir, `Unblock-File` notu |
 | 50 INSTALL.md eksikleri | yapıldı | Windows 11 22H2+, SmartScreen, güncelleme, Bluetooth/güvenlik duvarı, günlük, port sabit (53600), sorun giderme |
 
+Not (2026-12-10, iPhone ret nedenleri): iOS `reject` ile şu `reason` değerlerini gönderir: `busy`, `silenced`, `rate_limited`, `no_space`, `timeout` (kullanıcı reddederse neden yok; `ios\App\Shared\Transfers\TransferCoordinator.swift:284-325,668,381,400`). PC artık `UserError.FromRejectReason` ile çözer: her biri için yerelleştirilmiş mesaj (`Err.RejectBusy/RejectSilenced/RejectRateLimited/RejectNoSpace/RejectTimeout`, TR+EN); `rate` ve `rate_limited` aynı mesaja gider (U12 karara bağlanmadı, ikisi kabul); `declined`, boş ve bilinmeyen değerler genel "Karşı cihaz reddetti" olur (ham metin kullanıcıya gösterilmez, yalnız günlüğe yazılır). Eski `Err.RejectedByPeerReason` kaldırıldı. Tel biçimi değişmedi.
+
 Görsel notlar (V1-V10): V2 (hazırlanan dosya listesi, tek tek çıkarma, Gönder vurgulu), V3 (dosya adı, yüzde, yön ikonu, saat, "Bitenleri temizle"), V4 (rozet kontrastı), V5 (boş durum yönlendirmesi), V7 (onay istenirken "bekleniyor" gizli), V8/V9 (60 sn, `Relay.Timeout`) yapıldı. V1/V6/V10 gözlem; V6 aralıkları 16/6 olarak düzenlendi.
 
 ## DECISIONS (App)
@@ -77,13 +81,10 @@ Görsel notlar (V1-V10): V2 (hazırlanan dosya listesi, tek tek çıkarma, Gönd
 
 ## Ertelendi
 
-- **#22** `IsAutoStartEnabled` için StartupApproved durumu (Görev Yöneticisi'nden devre dışı bırakma): `Platform\ShellIntegration.cs`; Platform kapsamı.
-- **#24** SendTo kısayol açıklamasının dile göre yerelleştirilmesi: aynı dosya (`ShellIntegration.cs:75`).
 - **#25** Dosya/klasör seçici düğmeleri OS dilinde: ortak Win32 diyalog; özel seçici yazmak büyük iş.
 - **#26** İki dilli "yeniden başlatınca" notu: kasıtlı olabilir, tasarım kararı.
 - **#27** `Err.*` tırnak biçimi birleştirmesi: kozmetik, çok sayıda satır.
 - **#15** `OnExit` içindeki 8 sn bekleme ve yeniden başlatmada port çakışması: Platform kapanış akışını değiştirir (riskli).
-- **#23** Günlük dosyasının örnek başına ayrılması.
 - **#35** Tepsi menüsünün koyu temaya uyumu (WinForms `ContextMenuStrip`) ve DPI'ya göre simge: WPF tabanlı menü gerektirir.
 - **#45** Uygulama içi "Doğrudan bağlantı engellenmiş olabilir" ipucu: bağlantı hatası sınıflandırması (Platform) gerekir.
 - **#46** `install.ps1`'in kurulu klasöre kopyalanması; **#48** imzalama / `dist\` artıklarının temizliği.
