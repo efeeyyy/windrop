@@ -71,4 +71,33 @@ public class RollingFileLogTests : IDisposable
         Assert.True(new FileInfo(LogPath).Length < 400);
         Assert.Equal("app.1.log", Path.GetFileName(log.RotatedPath));
     }
+
+    [Theory]
+    [InlineData(null, "app.log")]
+    [InlineData("", "app.log")]
+    [InlineData("test2", "app-test2.log")]
+    [InlineData("a b", "app-a_b.log")]
+    [InlineData(@"..\..\evil", "app-______evil.log")]
+    [InlineData("x/y:z*?\"<>|", "app-x_y_z______.log")]
+    public void AppLogFileName_PerInstance_AndSanitized(string? instance, string expected)
+    {
+        var name = RollingFileLog.AppLogFileName(instance);
+        Assert.Equal(expected, name);
+        Assert.Equal(-1, name.IndexOfAny(Path.GetInvalidFileNameChars()));
+    }
+
+    [Fact]
+    public void AppLogFileName_LongInstance_IsTruncated() =>
+        Assert.Equal("app-" + new string('a', 40) + ".log", RollingFileLog.AppLogFileName(new string('a', 100)));
+
+    [Fact]
+    public void AppLogFileName_Instances_UseSeparateFiles_AndRotateSeparately()
+    {
+        var shared = new RollingFileLog(Path.Combine(_dir, RollingFileLog.AppLogFileName(null)));
+        var second = new RollingFileLog(Path.Combine(_dir, RollingFileLog.AppLogFileName("deneme")));
+        shared.Write("ortak");
+        second.Write("ikinci");
+        Assert.Equal(new[] { "ortak" }, File.ReadAllLines(Path.Combine(_dir, "app.log")));
+        Assert.Equal(new[] { "ikinci" }, File.ReadAllLines(Path.Combine(_dir, "app-deneme.log")));
+    }
 }

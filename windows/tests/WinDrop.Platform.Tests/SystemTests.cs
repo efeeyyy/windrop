@@ -75,15 +75,16 @@ public class ShellIntegrationTests
         var shell = new ShellIntegration(exe, lnk, runKeyPath: @"Software\WinDropTests\unused");
 
         Assert.False(shell.IsSendToInstalled);
-        shell.CreateSendToShortcut();
+        shell.CreateSendToShortcut("Send with WinDrop");
         Assert.True(shell.IsSendToInstalled);
 
         var read = ShellIntegration.ReadShortcut(lnk);
         Assert.NotNull(read);
         Assert.Equal(exe, read!.Value.Target, ignoreCase: true);
         Assert.Equal("--send", read.Value.Arguments);
+        Assert.Equal("Send with WinDrop", ShellIntegration.ReadShortcutFull(lnk)!.Value.Description);
 
-        shell.CreateSendToShortcut(); // ikinci kez: üzerine yazar
+        shell.CreateSendToShortcut("Send with WinDrop"); // ikinci kez: üzerine yazar
         Assert.True(shell.RemoveSendToShortcut());
         Assert.False(shell.RemoveSendToShortcut());
         Assert.False(File.Exists(lnk));
@@ -119,16 +120,111 @@ public class ShellIntegrationTests
         var shell = new ShellIntegration(Path.Combine(dir.Path, "WinDrop.exe"), Path.Combine(dir.Path, "x.lnk"), keyPath);
         try
         {
-            shell.Apply(new AppSettings { SendToEnabled = true, AutoStartEnabled = true });
+            shell.Apply(new AppSettings { SendToEnabled = true, AutoStartEnabled = true }, "Test");
             Assert.True(shell.IsSendToInstalled);
             Assert.True(shell.IsAutoStartEnabled);
-            shell.Apply(new AppSettings { SendToEnabled = false, AutoStartEnabled = false });
+            shell.Apply(new AppSettings { SendToEnabled = false, AutoStartEnabled = false }, "Test");
             Assert.False(shell.IsSendToInstalled);
             Assert.False(shell.IsAutoStartEnabled);
         }
         finally
         {
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public void SendToShortcut_UsesGivenDescription_AndRewritesOnLanguageChange()
+    {
+        using var dir = new TempDir();
+        var lnk = Path.Combine(dir.Path, "SendTo", "WinDrop.lnk");
+        var exe = Path.Combine(dir.Path, "WinDrop.exe");
+        File.WriteAllText(exe, "");
+        var shell = new ShellIntegration(exe, lnk, runKeyPath: @"Software\WinDropTests\unused");
+
+        shell.CreateSendToShortcut("WinDrop ile gönder");
+        Assert.Equal("WinDrop ile gönder", ShellIntegration.ReadShortcutFull(lnk)!.Value.Description);
+        shell.CreateSendToShortcut("Send with WinDrop");   // dil değişince üzerine yazılır
+        Assert.Equal("Send with WinDrop", ShellIntegration.ReadShortcutFull(lnk)!.Value.Description);
+        Assert.Throws<ArgumentException>(() => shell.CreateSendToShortcut(" "));
+    }
+
+    private static void SetApproved(string approvedPath, byte first)
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(approvedPath);
+        // Windows: 12 baytlık REG_BINARY (ilk bayt durum, kalanı FILETIME)
+        var data = new byte[12];
+        data[0] = first;
+        k.SetValue(ShellIntegration.RunValueName, data, Microsoft.Win32.RegistryValueKind.Binary);
+    }
+
+    [Theory]
+    [InlineData((byte)0x02, true)]
+    [InlineData((byte)0x06, true)]
+    [InlineData((byte)0x03, false)]
+    [InlineData((byte)0x07, false)]
+    public void IsAutoStartEnabled_HonorsStartupApproved(byte first, bool expectedEnabled)
+    {
+        var root = @"Software\WinDropTests\Run-" + Guid.NewGuid().ToString("N");
+        var approved = root + @"\Approved";
+        using var dir = new TempDir();
+        var shell = new ShellIntegration(Path.Combine(dir.Path, "WinDrop.exe"), Path.Combine(dir.Path, "x.lnk"), root, approved);
+        try
+        {
+            shell.EnableAutoStart();
+            Assert.True(shell.IsAutoStartEnabled);               // StartupApproved değeri yok => etkin
+            SetApproved(approved, first);
+            Assert.Equal(expectedEnabled, shell.IsAutoStartEnabled);
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public void EnableAutoStart_ClearsTaskManagerDisabledRecord()
+    {
+        var root = @"Software\WinDropTests\Run-" + Guid.NewGuid().ToString("N");
+        var approved = root + @"\Approved";
+        using var dir = new TempDir();
+        var shell = new ShellIntegration(Path.Combine(dir.Path, "WinDrop.exe"), Path.Combine(dir.Path, "x.lnk"), root, approved);
+        try
+        {
+            shell.EnableAutoStart();
+            SetApproved(approved, 0x03);                          // Görev Yöneticisi'nden devre dışı
+            Assert.False(shell.IsAutoStartEnabled);
+            shell.EnableAutoStart();                              // kullanıcı Ayarlar'da açıkça açtı
+            Assert.True(shell.IsAutoStartEnabled);
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(approved);
+            Assert.Null(k?.GetValue(ShellIntegration.RunValueName));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Fact]
+    public void DefaultStartupApproved_IsNotUsed_WhenOnlyRunKeyIsInjected_AndRealKeyIsUntouched()
+    {
+        // Yalnız runKeyPath verilirse StartupApproved onun altına gider; gerçek anahtardaki "WinDrop" değeri değişmemeli.
+        using var real = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(ShellIntegration.DefaultStartupApprovedKeyPath);
+        var before = real?.GetValue(ShellIntegration.RunValueName) as byte[];
+        var root = @"Software\WinDropTests\Run-" + Guid.NewGuid().ToString("N");
+        using var dir = new TempDir();
+        var shell = new ShellIntegration(Path.Combine(dir.Path, "WinDrop.exe"), Path.Combine(dir.Path, "x.lnk"), root);
+        try
+        {
+            SetApproved(root + @"\StartupApproved", 0x03);
+            shell.EnableAutoStart();
+            Assert.True(shell.IsAutoStartEnabled);
+            using var real2 = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(ShellIntegration.DefaultStartupApprovedKeyPath);
+            Assert.Equal(before, real2?.GetValue(ShellIntegration.RunValueName) as byte[]);
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
         }
     }
 }

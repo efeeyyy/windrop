@@ -806,7 +806,9 @@ public sealed class TransferCoordinator : IAsyncDisposable
         catch (TimeoutException) { throw new TransferException(UserError.Of(UserErrorCode.OfferNoResponse)); }
         if (!accepted)
         {
-            Finish(s, TransferPhase.Rejected, s.RejectReason is { Length: > 0 } r ? UserError.Of(UserErrorCode.RejectedByPeerReason, r) : UserError.Of(UserErrorCode.RejectedByPeer));
+            if (s.RejectReason is { Length: > 0 } rr)   // karşıdan gelen ham değer yalnız günlüğe (kısaltılmış, denetim karakteri yok)
+                PlatformLog.Write($"karşı taraf reddetti (neden: {new string(rr.Where(c => !char.IsControl(c)).Take(40).ToArray())}).");
+            Finish(s, TransferPhase.Rejected, UserError.FromRejectReason(s.RejectReason));
             return;
         }
 

@@ -21,6 +21,17 @@ public sealed class RollingFileLog
 
     public long MaxBytes { get; }
 
+    /// <summary>
+    /// Uygulama günlüğünün dosya adı: örnek adı yoksa <c>app.log</c>; ayrı deneme örneğinde (<c>WINDROP_INSTANCE</c>) <c>app-&lt;örnek&gt;.log</c>.
+    /// Dosya adı için güvenli olmayan karakterler (yol ayracı, <c>:</c>, boşluk vb.) <c>_</c> olur; en çok 40 karakter.
+    /// </summary>
+    public static string AppLogFileName(string? instance)
+    {
+        if (string.IsNullOrEmpty(instance)) return "app.log";
+        var safe = new string(instance.Select(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '_' ? c : '_').Take(40).ToArray());
+        return $"app-{safe}.log";
+    }
+
     public string RotatedPath =>
         Path.Combine(Path.GetDirectoryName(_path)!, Path.GetFileNameWithoutExtension(_path) + ".1" + Path.GetExtension(_path));
 

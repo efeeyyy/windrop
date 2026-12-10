@@ -10,7 +10,7 @@ public enum UserErrorCode
     BtAudioLocalStopped, BtAudioPhoneStopped, PairingRemoved, BleDisconnected, BleNoResponse, BleTransferCut,
     NotNearby, FileNotFound, FileUnreadable, NoFilesToSend, TooManyFiles, FolderTooDeep, FolderPathTooLong,
     PushDisabled, PushUnknown, PushRateLimited, PushServerError, PushUnreachable, PhoneNoResponse,
-    OfferNoResponse, RejectedByPeer, RejectedByPeerReason, NoDiskSpace,
+    OfferNoResponse, RejectedByPeer, RejectBusy, RejectSilenced, RejectRateLimited, RejectNoSpace, RejectTimeout, NoDiskSpace,
     PathNoHotspotSupport, PathNoHotspotInVersion, HotspotOpenFailed, HotspotInUse, NoNetworkAddress,
     DirectFailedReported, PhoneDataTimeout, ConnectionLostNoReconnect,
     BleAlsoSize, BleAlsoLocalAudio, BleAlsoPhoneAudio, BleBusy,
@@ -52,7 +52,11 @@ public readonly record struct UserErrorPart(UserErrorCode Code, string? Arg = nu
         UserErrorCode.PhoneNoResponse => "Telefon yanıt vermedi.",
         UserErrorCode.OfferNoResponse => "Karşı cihaz teklife yanıt vermedi.",
         UserErrorCode.RejectedByPeer => "Karşı cihaz reddetti.",
-        UserErrorCode.RejectedByPeerReason => "Karşı cihaz reddetti ({0}).",
+        UserErrorCode.RejectBusy => "Karşı cihaz şu an meşgul (başka bir teklifi bekliyor ya da aktarım sürüyor).",
+        UserErrorCode.RejectSilenced => "Karşı cihaz bu bilgisayardan gelen teklifleri geçici olarak sessize aldı; biraz sonra yeniden deneyin.",
+        UserErrorCode.RejectRateLimited => "Karşı cihaz çok sık teklif geldiği için reddetti; biraz sonra yeniden deneyin.",
+        UserErrorCode.RejectNoSpace => "Karşı cihazda yeterli boş alan yok.",
+        UserErrorCode.RejectTimeout => "Karşı cihazda teklif zamanında yanıtlanmadı.",
         UserErrorCode.NoDiskSpace => "İndirme klasörünün bulunduğu sürücüde yeterli boş alan yok.",
         UserErrorCode.PathNoHotspotSupport => "iPhone etkin nokta yolunu desteklemiyor ve bir Wi-Fi ağına bağlı değil. Yol yok.",
         UserErrorCode.PathNoHotspotInVersion => "iPhone bir Wi-Fi ağına bağlı değil ve etkin nokta yolu bu sürümde kullanılamıyor. Yol yok.",
@@ -120,6 +124,21 @@ public sealed class UserError
     public static UserError Of(UserErrorCode code, string? arg = null, string? arg2 = null) => new(new UserErrorPart(code, arg, arg2));
 
     public static UserError Raw(string text) => Of(UserErrorCode.Raw, text);
+
+    /// <summary>
+    /// Karşı tarafın <c>reject</c> mesajındaki <c>reason</c> değerini anlaşılır hataya çevirir. iOS'un gönderdikleri: <c>busy</c>, <c>silenced</c>,
+    /// <c>rate_limited</c>, <c>no_space</c>, <c>timeout</c> (kullanıcı reddederse neden yok); belgedeki <c>rate</c> de <c>rate_limited</c> ile aynı
+    /// sayılır. <c>declined</c> (kullanıcı reddi) ve bilinmeyen/boş değerler genel "karşı cihaz reddetti" olur (ham metin kullanıcıya gösterilmez).
+    /// </summary>
+    public static UserError FromRejectReason(string? reason) => reason?.Trim().ToLowerInvariant() switch
+    {
+        "busy" => Of(UserErrorCode.RejectBusy),
+        "silenced" => Of(UserErrorCode.RejectSilenced),
+        "rate_limited" or "rate" => Of(UserErrorCode.RejectRateLimited),
+        "no_space" => Of(UserErrorCode.RejectNoSpace),
+        "timeout" => Of(UserErrorCode.RejectTimeout),
+        _ => Of(UserErrorCode.RejectedByPeer),
+    };
 
     public static UserError Join(params UserError[] errors) => new([.. errors.SelectMany(e => e.Parts)]);
 
