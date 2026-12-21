@@ -53,8 +53,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: YES   # String Catalog (Localization/*.xcstrings) anahtar çıkarımı
     WINDROP_BUNDLE_ID: com.efe.windrop
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.3.1"
+    CURRENT_PROJECT_VERSION: "2"
 
 targets:
   WinDrop:

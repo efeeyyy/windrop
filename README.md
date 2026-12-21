@@ -30,7 +30,7 @@ Cihazlar Bluetooth LE ile birbirini bulur; aktarma üç yoldan biriyle yapılır
 Depo kökünden:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File build\publish.ps1 -Version 0.3.0   # dist\WinDrop-win-x64.zip üretir
+powershell -NoProfile -ExecutionPolicy Bypass -File build\publish.ps1 -Version 0.3.1   # dist\WinDrop-win-x64.zip üretir
 powershell -NoProfile -ExecutionPolicy Bypass -File install\install.ps1                # isteğe bağlı: -AutoStart
 ```
 

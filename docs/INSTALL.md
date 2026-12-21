@@ -8,7 +8,7 @@
 
 ## Derleme
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File build\publish.ps1 -Version 0.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File build\publish.ps1 -Version 0.3.1
 ```
 Çıktı: `dist\WinDrop-win-x64\` (self-contained, win-x64, tek dosya değil), `dist\WinDrop-win-x64.zip`
 (`app\` + `install.ps1` + `uninstall.ps1` + `firewall.ps1` + `INSTALL.md`) ve `dist\WinDrop-win-x64.zip.sha256`.
