@@ -149,6 +149,11 @@ final class TransferCoordinator {
             let renewed = await self.signals.refreshSession(pcID)
             guard !Task.isCancelled, self.isAwaitingReply(item) else { return }
             if renewed {
+                // Doğrulama kodu oturuma özgüdür (PROTOCOL §3.1): PC de yenisini gösterir.
+                if let current = self.signals.peer(pcID) {
+                    item.code = current.code
+                    item.peerSnapshot = current
+                }
                 do {
                     try await self.signals.send(.offer(offer), to: pcID)
                 } catch {
