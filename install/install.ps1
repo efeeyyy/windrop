@@ -11,6 +11,10 @@
   Güncelleme: aynı betiği yeni sürümle yeniden çalıştırın. Çalışan WinDrop önce uygulamanın kendi "kapat" isteğiyle
   (tek örnek borusu, QUIT) zarifçe kapatılır; kapanmazsa en son çare zorla sonlandırılır. Dosyalar önce
   "<InstallRoot>.new" klasörüne kopyalanır, sonra klasör değiştirilir (karışık sürüm/artık dosya kalmaz).
+  Veri koruması: InstallRoot boş değilse ve WinDrop kurulumu değilse (WinDrop.App.exe ile birlikte kurulum listesi
+  ya da uninstall.ps1 yoksa) veya sürücü köküyse hiçbir şey değiştirilmeden durulur. ".new"/".old" yalnız boşsa ya da
+  WinDrop kalıntısıysa silinir. Güncellemede klasöre sonradan eklenmiş dosyalar yeni klasöre taşınır.
+  Kurulan dosyaların listesi "<InstallRoot>\.windrop-install" dosyasına yazılır (uninstall.ps1 yalnız bunları siler).
   Kullanıcı verisi (%LOCALAPPDATA%\WinDrop) ayrıdır ve korunur.
   -DryRun: HİÇBİR ŞEYİ değiştirmez (uygulamayı kapatmaz, kopyalamaz, kısayol/kayıt/güvenlik duvarına yazmaz), yalnız yazdırır.
   -StartMenuPath / -SendToPath / -SkipRegistry: yalnız deneme (gerçek Başlat/SendTo/HKCU'ya dokunmadan sınama).
@@ -81,7 +85,11 @@ if (-not $SourceDir -or -not (Test-Path (Join-Path $SourceDir 'WinDrop.App.exe')
     throw 'Uygulama dosyaları bulunamadı (WinDrop.App.exe). Önce build\publish.ps1 çalıştırın ya da -SourceDir verin.'
 }
 $SourceDir = (Resolve-Path $SourceDir).Path
-$InstallRoot = [IO.Path]::GetFullPath($InstallRoot).TrimEnd('\')
+$fullRoot = [IO.Path]::GetFullPath($InstallRoot)
+if ($fullRoot.TrimEnd('\') -eq ([IO.Path]::GetPathRoot($fullRoot)).TrimEnd('\')) {
+    throw "Kurulum klasörü bir sürücü ya da paylaşım kökü olamaz: $fullRoot. Alt klasör verin (ör. ...\WinDrop). Hiçbir şey değiştirilmedi."
+}
+$InstallRoot = $fullRoot.TrimEnd('\')
 if ((Test-UnderPath $SourceDir $InstallRoot) -or (Test-UnderPath $InstallRoot $SourceDir)) {
     throw "Kaynak ($SourceDir) ve kurulum klasörü ($InstallRoot) iç içe olamaz."
 }
@@ -89,6 +97,54 @@ $exe = Join-Path $InstallRoot 'WinDrop.App.exe'
 $staging = $InstallRoot + '.new'
 $backup = $InstallRoot + '.old'
 $rootName = Split-Path $InstallRoot -Leaf
+$markerName = '.windrop-install'
+
+# ---- Veri koruması: uygulama kapatılmadan ve hiçbir şey yazılmadan ÖNCE (DryRun dahil) ----
+# Üzerine yazılacak/silinecek klasör yoksa, boşsa ya da WinDrop'a aitse devam edilir.
+function Test-HasFile([string]$Dir, [string]$Name) { Test-Path -LiteralPath (Join-Path $Dir $Name) -PathType Leaf }
+function Assert-Replaceable([string]$Path, [switch]$Leftover) {
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        throw "Bu adda bir dosya var, klasör bekleniyordu: $Path. Hiçbir şey değiştirilmedi."
+    }
+    # Tek başına exe kanıt değildir (ör. exe'nin kopyalandığı İndirilenler); listesiz eski kurulumlarda uninstall.ps1 vardır.
+    if ((Test-HasFile $Path 'WinDrop.App.exe') -and ((Test-HasFile $Path $markerName) -or (Test-HasFile $Path 'uninstall.ps1'))) { return }
+    if ($Leftover -and (Test-HasFile $Path $markerName)) { return }
+    if (@(Get-ChildItem -LiteralPath $Path -Force).Count -eq 0) { return }
+    throw "Klasör boş değil ve WinDrop kurulumu değil: $Path. İçindeki dosyalar silinmesin diye durduruldu; hiçbir şey değiştirilmedi. Boş ya da yeni bir klasör verin (-InstallRoot) veya bu klasörü kendiniz taşıyın."
+}
+Assert-Replaceable $InstallRoot
+# .new/.old: yarım kalmış kopyada exe olmayabilir; işaret dosyası da kalıntının WinDrop'a ait olduğunu gösterir.
+foreach ($d in $staging, $backup) {
+    Assert-Replaceable $d -Leftover
+    if (Test-UnderPath ($SourceDir + '\') $d) { throw "Kaynak ($SourceDir) geçici kurulum klasörünün ($d) içinde olamaz." }
+}
+
+# Eski klasöre kullanıcının sonradan eklediği dosyaları yeni klasöre taşır. Eski kurulumun listesi yoksa yeni sürümde
+# bulunmayan her dosya kullanıcınınmış gibi korunur. Taşınamayan olursa $false döner (eski klasör silinmemeli).
+function Move-ForeignFiles([string]$From, [string]$To, [string[]]$NewFiles) {
+    $own = @()
+    $oldMarker = Join-Path $From $markerName
+    if (Test-Path -LiteralPath $oldMarker -PathType Leaf) { $own = @([IO.File]::ReadAllLines($oldMarker) | Where-Object { $_ }) }
+    if ($own.Count -eq 0) { $own = $NewFiles }
+    $known = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in $own) { [void]$known.Add($f) }
+    [void]$known.Add($markerName)
+    $prefix = (Get-Item -LiteralPath $From -Force).FullName.TrimEnd('\').Length + 1
+    $ok = $true
+    foreach ($item in @(Get-ChildItem -LiteralPath $From -Recurse -Force | Where-Object { -not $_.PSIsContainer })) {
+        $rel = $item.FullName.Substring($prefix)
+        if ($known.Contains($rel)) { continue }
+        $target = Join-Path $To $rel
+        try {
+            if (Test-Path -LiteralPath $target) { throw 'yeni sürümde aynı adlı dosya var' }
+            New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+            Move-Item -LiteralPath $item.FullName -Destination $target
+            Write-Host "Size ait dosya korundu: $target"
+        } catch { $ok = $false; Write-Warning "Taşınamadı: $rel ($($_.Exception.Message))" }
+    }
+    return $ok
+}
 
 # ---- Kopyalama: önce .new'e, sonra çalışan uygulamayı kapat, klasörü değiştir ----
 if ($DryRun) {
@@ -99,11 +155,19 @@ if ($DryRun) {
     Remove-Item $staging, $backup -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "Kopyalanıyor: $SourceDir -> $staging"
     New-Item -ItemType Directory -Force $staging | Out-Null
+    # İlk iş işaret: kopyalama yarıda kesilirse sonraki kurulum bu klasörü tanıyıp temizleyebilsin.
+    $marker = Join-Path $staging $markerName
+    [IO.File]::WriteAllText($marker, '')
     Copy-Item -Path (Join-Path $SourceDir '*') -Destination $staging -Recurse -Force
     foreach ($f in 'uninstall.ps1', 'firewall.ps1') {
         $p = Join-Path $PSScriptRoot $f
         if (Test-Path $p) { Copy-Item $p $staging -Force }
     }
+    # İşaret dosyasına kurulan dosyaların göreli yollarını yaz (kaldırma yalnız bunları siler).
+    $prefix = (Get-Item -LiteralPath $staging -Force).FullName.TrimEnd('\').Length + 1
+    $files = @(Get-ChildItem -LiteralPath $staging -Recurse -Force | Where-Object { -not $_.PSIsContainer } |
+        ForEach-Object { $_.FullName.Substring($prefix) } | Where-Object { $_ -ne $markerName })
+    [IO.File]::WriteAllLines($marker, [string[]]$files)
 
     Stop-WinDrop $InstallRoot
 
@@ -119,9 +183,19 @@ if ($DryRun) {
         if (Test-Path $backup) { Rename-Item -LiteralPath $backup -NewName $rootName }   # eskiyi geri koy
         throw "Yeni sürüm yerine konamadı: $($_.Exception.Message)"
     }
+    if ((Test-Path $backup) -and -not (Move-ForeignFiles $backup $InstallRoot $files)) {
+        # ".old" sonraki kurulumda silinir: taşınamayan dosyalar için klasöre kalıcı bir ad ver.
+        $kept = "$InstallRoot.kalan-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+        Rename-Item -LiteralPath $backup -NewName (Split-Path $kept -Leaf)
+        Write-Warning "Bazı dosyalarınız taşınamadı; eski klasör silinmedi: $kept"
+    }
     if (Test-Path $backup) {
         Remove-Item $backup -Recurse -Force -ErrorAction SilentlyContinue
-        if (Test-Path $backup) { Write-Warning "Eski sürüm klasörü silinemedi, elle silebilirsiniz: $backup" }
+        if (Test-Path $backup) {
+            # exe silinmiş olabilir: sonraki kurulum kalıntıyı tanısın diye işareti geri yaz
+            try { [IO.File]::WriteAllText((Join-Path $backup $markerName), '') } catch { }
+            Write-Warning "Eski sürüm klasörü silinemedi, elle silebilirsiniz: $backup"
+        }
     }
 }
 
@@ -167,7 +241,7 @@ if ($SkipRegistry) {
     }
 
     $uninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WinDrop'
-    $uninstCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $InstallRoot 'uninstall.ps1')`""
+    $uninstCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $InstallRoot 'uninstall.ps1')`" -InstallRoot `"$InstallRoot`""
     if ($DryRun) { Write-Host "[DryRun] Uygulamalar ve özellikler kaydı: $uninstKey (Kaldır = $uninstCmd)" }
     else {
         $ver = try { (Get-Item $exe).VersionInfo.ProductVersion } catch { $null }

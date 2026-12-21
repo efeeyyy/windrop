@@ -7,6 +7,8 @@
   Yalnız HEDEFİ bu -InstallRoot olan kısayol / Run değeri / kayıt silinir (başka bir kurulumun kayıtlarına dokunulmaz).
   Güvenlik duvarı kuralları port bazlıdır (tüm kurulumlar için ortaktır): varsayılan konumda başka bir kurulum
   duruyorsa (ve bu -InstallRoot varsayılan değilse) dokunulmaz.
+  Klasörden yalnız install.ps1'in "<InstallRoot>\.windrop-install" listesine yazdığı dosyalar silinir; sonradan
+  eklenen dosyalar kalır. WinDrop.App.exe ya da bu liste yoksa klasöre dokunulmaz, uyarı verilir.
   -DryRun: hiçbir şeyi kapatmaz/silmez, yapacaklarını yazar.
   -StartMenuPath / -SendToPath / -SkipRegistry: yalnız deneme (gerçek Başlat/SendTo/HKCU'ya dokunmadan sınama).
   Kurulum klasörünün içinden çalıştırılırsa, klasör silinirken betik dosyası da gider (sorun değil).
@@ -42,6 +44,48 @@ function Remove-Thing([string]$Path, [switch]$Recurse) {
     if ($DryRun) { Write-Host "[DryRun] Silinecek: $Path"; return }
     Remove-Item -LiteralPath $Path -Recurse:$Recurse -Force
     Write-Host "Silindi: $Path"
+}
+
+# Kurulum klasöründen yalnız listelenen (bizim kurduğumuz) dosyaları siler; boşalan klasörler de gider.
+function Remove-Install([string]$Root) {
+    if (-not (Test-Path -LiteralPath $Root)) { Write-Host "Yok (atlandı): $Root"; return }
+    $exe = Join-Path $Root 'WinDrop.App.exe'
+    $marker = Join-Path $Root '.windrop-install'
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+        Write-Warning "Klasörde WinDrop.App.exe yok, WinDrop kurulumu sayılmadı; klasör silinmedi: $Root"
+        return
+    }
+    $list = @()
+    if (Test-Path -LiteralPath $marker -PathType Leaf) { $list = @([IO.File]::ReadAllLines($marker) | Where-Object { $_ }) }
+    if ($list.Count -eq 0) {
+        Write-Warning "Kurulu dosya listesi (.windrop-install) yok; hangi dosyaların WinDrop'a ait olduğu bilinmiyor, klasör silinmedi: $Root. İçine bakıp elle silebilirsiniz."
+        return
+    }
+    if ($DryRun) { Write-Host "[DryRun] Kurulan $($list.Count) dosya silinecek (başka dosyalar kalır): $Root"; return }
+
+    $dirs = @{}
+    $files = @(foreach ($rel in $list) {
+        $full = [IO.Path]::GetFullPath((Join-Path $Root $rel))
+        if (-not (Test-UnderPath $full $Root) -or $full -eq $exe) { continue }
+        for ($d = Split-Path $full; Test-UnderPath $d $Root; $d = Split-Path $d) { $dirs[$d] = $true }
+        $full
+    })
+    $failed = 0
+    foreach ($f in $files) {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+        try { Remove-Item -LiteralPath $f -Force } catch { $failed++; Write-Warning "Silinemedi: $f" }
+    }
+    # exe ve liste en sona: bir dosya kilitliyse kalırlar, kaldırma yeniden çalıştırılabilir.
+    if ($failed -gt 0) { Write-Warning "$failed dosya silinemedi; kapatıp kaldırmayı yeniden çalıştırın: $Root"; return }
+    Remove-Item -LiteralPath $exe -Force
+    Remove-Item -LiteralPath $marker -Force
+    foreach ($d in @($dirs.Keys | Sort-Object Length -Descending) + $Root) {
+        if ((Test-Path -LiteralPath $d) -and @(Get-ChildItem -LiteralPath $d -Force).Count -eq 0) {
+            try { [IO.Directory]::Delete($d) } catch { Write-Warning "Boş klasör silinemedi: $d" }
+        }
+    }
+    if (Test-Path -LiteralPath $Root) { Write-Warning "WinDrop dosyaları silindi; klasörde size ait ya da sonradan oluşmuş dosyalar kaldığı için klasör bırakıldı: $Root" }
+    else { Write-Host "Silindi: $Root" }
 }
 
 # Yalnız bu kuruluma işaret eden kısayolu siler.
@@ -122,7 +166,7 @@ if (-not $SkipFirewall) {
     }
 }
 
-Remove-Thing $InstallRoot -Recurse
+Remove-Install $InstallRoot
 
 if ($RemoveData) { Remove-Thing (Join-Path $env:LOCALAPPDATA 'WinDrop') -Recurse }
 else { Write-Host 'Kullanıcı verisi korundu (%LOCALAPPDATA%\WinDrop). Silmek için -RemoveData.' }

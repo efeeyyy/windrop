@@ -7,7 +7,7 @@ transfer over direct LAN TCP, automatic Windows Mobile Hotspot (offline), thrott
 when no Bluetooth audio is active), or an optional self-hosted zero-knowledge relay (Cloudflare Worker +
 Durable Object, `relay/`). The iOS app + Share Extension compile in CI as an unsigned IPA for
 sideloading via Sideloadly or SideStore (no Mac needed; free Apple ID apps expire after 7 days).
-Windows: `build\publish.ps1`, then `install.ps1` (see `docs/INSTALL.md`). Verified by 700+ automated
+Windows: `build\publish.ps1`, then `install\install.ps1` (see `docs/INSTALL.md`). Verified by 700+ automated
 tests (`dotnet test windows\WinDrop.slnx`, `swift test` in `ios/WinDropKit`, `npm test` in `relay/`, and
 `windows/tools/WinDrop.Interop/run-interop.sh`). Licensed under the [MIT License](LICENSE).
 
@@ -27,10 +27,15 @@ Cihazlar Bluetooth LE ile birbirini bulur; aktarma üç yoldan biriyle yapılır
 
 ## Windows kurulumu
 
+Depo kökünden:
+
 ```powershell
-build\publish.ps1 -Version 0.1.0     # dist\WinDrop-win-x64.zip üretir
-.\install.ps1 [-AutoStart]           # zip içinden ya da install\ klasöründen
+powershell -NoProfile -ExecutionPolicy Bypass -File build\publish.ps1 -Version 0.3.0   # dist\WinDrop-win-x64.zip üretir
+powershell -NoProfile -ExecutionPolicy Bypass -File install\install.ps1                # isteğe bağlı: -AutoStart
 ```
+
+Zip'ten kuruyorsanız zip'i açtığınız klasörde:
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`
 
 Yönetici yalnız güvenlik duvarı kuralı (`firewall.ps1`) için gerekir. Ayrıntı ve kaldırma: `docs/INSTALL.md`.
 Gereksinim: Windows 11 (22621+), Bluetooth LE.

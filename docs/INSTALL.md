@@ -8,7 +8,7 @@
 
 ## Derleme
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File build\publish.ps1 -Version 0.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File build\publish.ps1 -Version 0.3.0
 ```
 Çıktı: `dist\WinDrop-win-x64\` (self-contained, win-x64, tek dosya değil), `dist\WinDrop-win-x64.zip`
 (`app\` + `install.ps1` + `uninstall.ps1` + `firewall.ps1` + `INSTALL.md`) ve `dist\WinDrop-win-x64.zip.sha256`.
@@ -29,6 +29,9 @@ Derleme başarısız olursa önceki `dist\` korunur. `dist\` gitignore'dadır.
 
 - Uygulama `%LOCALAPPDATA%\Programs\WinDrop` altına kopyalanır; Başlat menüsü ve SendTo (`WinDrop.lnk`, `--send`) kısayolları eklenir;
   "Ayarlar → Uygulamalar" listesine **WinDrop** kaydı (Kaldır düğmesi `uninstall.ps1`'i çalıştırır) yazılır.
+- `-InstallRoot <yol>`: yeni, boş ya da mevcut bir WinDrop klasörü olmalı. Boş olmayan başka bir klasör (içinde `WinDrop.App.exe` yok) ya da sürücü kökü
+  verilirse betik hiçbir şeyi değiştirmeden durur; `<yol>.new` / `<yol>.old` adlı yabancı klasörler için de aynısı geçerlidir. Kurulum klasörüne
+  sonradan koyduğunuz dosyalar güncellemede korunur.
 - `-AutoStart`: `HKCU\...\Run` altına `"<exe>" --hidden` yazar (pencere açmadan tepside başlar).
 - Güvenlik duvarı: yönetici değilseniz betik yalnız `firewall.ps1`'i UAC ile yükseltir (onay vermezseniz kurulum yine tamamlanır, uyarı verilir;
   `firewall.ps1`'i sonra yönetici olarak çalıştırabilirsiniz). Kurallar porta bağlıdır (TCP 53600: **Private** profil + `192.168.137.0/24` tüm profiller), exe yoluna değil.
@@ -46,7 +49,9 @@ sürümden artık dosya kalmaz. Ayarlarınız, eşleşmeleriniz ve günlük (`%L
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\WinDrop\uninstall.ps1" [-RemoveData] [-SkipFirewall] [-DryRun]
 ```
-Çalışan uygulamayı kapatır; kısayolları, Run kaydını, "Uygulamalar" kaydını, güvenlik duvarı kurallarını ve kurulum klasörünü siler. `-InstallRoot` verirseniz
+Çalışan uygulamayı kapatır; kısayolları, Run kaydını, "Uygulamalar" kaydını, güvenlik duvarı kurallarını ve kurulan dosyaları siler; klasörde
+sizin eklediğiniz dosyalar varsa onlar ve klasör kalır. `WinDrop.App.exe` ya da kurulu dosya listesi (`.windrop-install`) yoksa klasöre dokunulmaz, uyarı verilir.
+Özel bir klasöre kurduysanız komuttaki yolu o klasöre göre yazın ve aynı yolu `-InstallRoot` ile verin ("Uygulamalar"daki Kaldır bunu kendisi yapar). `-InstallRoot` verirseniz
 yalnız **o klasöre işaret eden** kısayol/kayıtlar silinir. Kullanıcı verisi (`%LOCALAPPDATA%\WinDrop`: ayarlar, eşleşmeler, günlük) yalnız `-RemoveData` ile silinir.
 Eski NetProbe test kuralları için: `install\remove-test-rules.ps1`.
 

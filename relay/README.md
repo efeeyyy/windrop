@@ -28,7 +28,7 @@ yükseltmesinden önce HTTP 429 ile reddeder (istemci ayrımı kolay olsun diye)
 
 ## Kurulum (Efe'nin kendi Cloudflare hesabı)
 
-Önkoşul: Node 20+ ve ücretsiz bir Cloudflare hesabı.
+Önkoşul: Node 22+ (kurulu wrangler 4.151.1 `>=22.0.0` ister) ve ücretsiz bir Cloudflare hesabı.
 
 ```powershell
 cd relay
