@@ -128,6 +128,9 @@ public interface ITransferService
 
     event EventHandler<IncomingOffer>? OfferReceived;
 
+    /// <summary>Onay bekleyen teklifin (aynı <see cref="IncomingOffer.OfferId"/>) doğrulama kodu değişti.</summary>
+    event EventHandler<IncomingOffer>? OfferUpdated;
+
     void RespondToOffer(IncomingOffer offer, bool accept);
 
     /// <summary>Doğrudan yol/etkin nokta/Bluetooth yok; aktarma sunucusu kullanılacak — onay bekler.</summary>

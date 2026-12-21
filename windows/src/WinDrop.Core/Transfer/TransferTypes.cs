@@ -65,6 +65,8 @@ public sealed record TransferProgress(
 public sealed class ConnectionLostException : IOException
 {
     public ConnectionLostException() : base("Bağlantı aktarım ortasında kapandı.") { }
+
+    public ConnectionLostException(string message) : base(message) { }
 }
 
 /// <summary>Hız ve olay sıklığı (en çok ~10/sn + her dosya sonu) denetimi.</summary>

@@ -18,6 +18,7 @@ public partial class App : Application, IAppShell
     private AppSettings _settings = new();
     private IDeviceService _devices = null!;
     private ITransferService _transfers = null!;
+    private readonly Dictionary<string, IncomingOfferWindow> _offerWindows = [];   // yalnız UI iş parçacığında
     private WinDropRuntime? _runtime;
     private MainViewModel _mainVm = null!;
     private MainWindow _main = null!;
@@ -68,6 +69,7 @@ public partial class App : Application, IAppShell
             _ = StartRuntimeAsync(_runtime);
         }
         _transfers.OfferReceived += OnOfferReceived;
+        _transfers.OfferUpdated += OnOfferUpdated;
         _transfers.RelayApprovalRequested += OnRelayApprovalRequested;
         _transfers.Transfers.CollectionChanged += OnTransfersChanged;
 
@@ -269,6 +271,14 @@ public partial class App : Application, IAppShell
         // Otomatik kabul kararı TransferCoordinator'da verilir (yalnız QR ile eşli cihaz, PROTOCOL §8/§3.1);
         // bu olay yalnız kullanıcı onayı gerektiğinde gelir — burada kabul etmek onayı atlardı.
         var window = new IncomingOfferWindow(offer, accept => _transfers.RespondToOffer(offer, accept));
+        _offerWindows[offer.OfferId] = window;
+        window.Closed += (_, _) => _offerWindows.Remove(offer.OfferId);
         window.Show();
+    }
+
+    /// <summary>Telefon Bluetooth bağlantısını yeniledi: doğrulama kodu değişti, açık pencere yenisini gösterir (süre işlemeye devam eder).</summary>
+    private void OnOfferUpdated(object? sender, IncomingOffer offer)
+    {
+        if (_offerWindows.TryGetValue(offer.OfferId, out var window)) window.ShowCode(offer.VerificationCode);
     }
 }

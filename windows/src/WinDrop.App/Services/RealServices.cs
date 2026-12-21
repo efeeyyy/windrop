@@ -89,6 +89,8 @@ public sealed class TransferService : ITransferService
         _coord.TransferUpdated += snap => _ui.Post(_ => Apply(snap), null);
         _coord.OfferReceived += o => _ui.Post(_ =>
             OfferReceived?.Invoke(this, new IncomingOffer(o.Id.ToString(), o.PeerName, o.FileCount, o.TotalBytes, o.VerificationCode, o.Preview)), null);
+        _coord.OfferUpdated += o => _ui.Post(_ =>
+            OfferUpdated?.Invoke(this, new IncomingOffer(o.Id.ToString(), o.PeerName, o.FileCount, o.TotalBytes, o.VerificationCode, o.Preview)), null);
         _coord.RelayApprovalRequested += r => _ui.Post(_ =>
             RelayApprovalRequested?.Invoke(this, new RelayApproval(r.Id.ToString(), r.PeerName, r.TotalBytes)), null);
     }
@@ -96,6 +98,8 @@ public sealed class TransferService : ITransferService
     public ObservableCollection<TransferItem> Transfers { get; } = [];
 
     public event EventHandler<IncomingOffer>? OfferReceived;
+
+    public event EventHandler<IncomingOffer>? OfferUpdated;
 
     public event EventHandler<RelayApproval>? RelayApprovalRequested;
 

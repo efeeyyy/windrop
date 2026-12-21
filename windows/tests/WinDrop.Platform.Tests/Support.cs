@@ -216,11 +216,12 @@ internal sealed class Harness : IAsyncDisposable
     public string PcId => DeviceId.HexFromPublicKey(PcPublicKey);
 
     /// <summary>iPhone IK ile BLE'ye bağlanır, PC hello'sunu okur, kendi hello'sunu yollar.</summary>
-    public async Task<Phone> ConnectPhoneAsync(string? wifi, NoiseKeyPair? key = null, bool xx = false, bool btAudio = false, bool resync = false, string? bleId = null, string? helloName = null)
+    public async Task<Phone> ConnectPhoneAsync(string? wifi, NoiseKeyPair? key = null, bool xx = false, bool btAudio = false, bool resync = false, string? bleId = null, string? helloName = null, Func<IBleLink, IBleLink>? wrapPc = null)
     {
         var (phoneLink, pcLink) = MemoryBleLink.CreatePair();
         pcLink.LinkId = bleId;
-        LinkTasks.Add(resync ? Acceptor.RunLinkWithResyncAsync(pcLink, CancellationToken.None) : Acceptor.RunLinkAsync(pcLink, CancellationToken.None));
+        var pc = wrapPc?.Invoke(pcLink) ?? pcLink;
+        LinkTasks.Add(resync ? Acceptor.RunLinkWithResyncAsync(pc, CancellationToken.None) : Acceptor.RunLinkAsync(pc, CancellationToken.None));
         var transport = new BleMessageTransport(phoneLink);
         var channel = await (xx
                 ? SecureChannel.ConnectXxAsync(transport, Prefix.CreateBle(), key ?? PhoneKey, k => k.Span.SequenceEqual(PcPublicKey))

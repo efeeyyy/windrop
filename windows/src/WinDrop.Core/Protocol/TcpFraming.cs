@@ -1,3 +1,5 @@
+using WinDrop.Core.Transfer;
+
 namespace WinDrop.Core.Protocol;
 
 /// <summary>
@@ -28,7 +30,8 @@ public static class TcpFraming
 
     /// <summary>
     /// Bir Noise mesajı okur. Akış çerçeve sınırında temiz biçimde bittiyse <c>null</c> döner;
-    /// çerçeve ortasında bitmişse (uzunluk önekinin 1 baytı veya gövdenin eksik kalması) veya uzunluk 0 ise
+    /// çerçeve ortasında bitmişse (uzunluk önekinin 1 baytı veya gövdenin eksik kalması) bu bağlantı kopmasıdır:
+    /// <see cref="ConnectionLostException"/> (kısmi dosyalar korunur, devam edilebilir). Uzunluk 0 ise
     /// <see cref="ProtocolException"/> fırlatır. Kısa okumalar (parça parça gelen TCP verisi) döngüyle tamamlanır.
     /// </summary>
     public static ValueTask<byte[]?> ReadMessageAsync(Stream stream, CancellationToken cancellationToken = default) =>
@@ -48,7 +51,7 @@ public static class TcpFraming
         var header = new byte[LengthPrefixSize];
         var got = await ReadFullyAsync(stream, header, cancellationToken).ConfigureAwait(false);
         if (got == 0) return null;
-        if (got < LengthPrefixSize) throw new ProtocolException("Akış uzunluk öneki ortasında bitti.");
+        if (got < LengthPrefixSize) throw new ConnectionLostException("Akış uzunluk öneki ortasında bitti.");
         if (detectVersionMismatch && header[0] == Prefix.VersionMismatchMarker)
             throw new VersionMismatchException(0, header[1]);
 
@@ -57,7 +60,7 @@ public static class TcpFraming
 
         var message = new byte[length];
         got = await ReadFullyAsync(stream, message, cancellationToken).ConfigureAwait(false);
-        if (got < length) throw new ProtocolException($"Akış çerçeve gövdesi ortasında bitti ({got}/{length}).");
+        if (got < length) throw new ConnectionLostException($"Akış çerçeve gövdesi ortasında bitti ({got}/{length}).");
         return message;
     }
 

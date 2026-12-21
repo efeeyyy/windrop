@@ -76,6 +76,11 @@ public sealed class TransferTimeouts
     public TimeSpan Accept { get; set; } = TimeSpan.FromSeconds(80);   // DECISIONS 3: PC onay penceresi 60 sn + pay
     /// <summary>Alıcı: PC'deki kullanıcı onayı için.</summary>
     public TimeSpan Approval { get; set; } = TimeSpan.FromSeconds(60);   // DECISIONS 3: zaman aşımı = ret
+    /// <summary>
+    /// Alıcı: <c>accept</c> henüz yollanmadan BLE oturumu koparsa aynı eşin yeni oturumu için bekleme (iPhone yanıt alamayınca
+    /// oturumu en çok 15 sn'de yeniler ve teklifi yeniden yollar). Eş her bağlanıp koptuğunda yeniden başlar; aşımda bağlantı koptu.
+    /// </summary>
+    public TimeSpan OfferResume { get; set; } = TimeSpan.FromSeconds(20);
     /// <summary>addr sonrası iPhone'un veri bağlantısı için.</summary>
     public TimeSpan Connect { get; set; } = TimeSpan.FromSeconds(30);
     /// <summary>hotspot sonrası (iPhone önce ağa katılır) veri bağlantısı için.</summary>
@@ -239,6 +244,12 @@ public sealed class TransferCoordinator : IAsyncDisposable
     /// <summary>Otomatik kabul dışı gelen teklif; yanıt için <see cref="RespondToOffer"/>.</summary>
     public event Action<OfferRequest>? OfferReceived;
 
+    /// <summary>
+    /// Onay bekleyen teklif yeni BLE oturumuna bağlandı ve doğrulama kodu değişti (PROTOCOL §3.1: kod oturuma özgüdür):
+    /// açık onay penceresi güncellenir, yeni pencere açılmaz.
+    /// </summary>
+    public event Action<OfferRequest>? OfferUpdated;
+
     /// <summary>Aktarma sunucusu yolu için kullanıcı onayı gerekiyor; yanıt için <see cref="RespondToRelay"/>.</summary>
     public event Action<RelayApprovalRequest>? RelayApprovalRequested;
 
@@ -273,10 +284,14 @@ public sealed class TransferCoordinator : IAsyncDisposable
     public void DropPeer(string peerId)
     {
         PeerSession? s;
+        State[] detached;
         lock (_lock)
         {
             if (_sessions.Remove(peerId, out s)) _silencedUntil.Remove(peerId);   // listede hemen yok say
+            detached = [.. _states.Values.Where(x => x.PeerId == peerId && x.Session is null && IsAwaitingDelivery(x))];
         }
+        // Kopukluk beklemesindeki gelen teklifin oturumu olmayabilir: kaldırma onu da hemen düşürür.
+        foreach (var x in detached) x.Fail(UserError.Of(UserErrorCode.PairingRemoved));
         if (s is null) return;
         s.IsKnown = false;
         s.IsPaired = false;
@@ -315,6 +330,9 @@ public sealed class TransferCoordinator : IAsyncDisposable
             session.Sequence = ++_sessionSeq;
             _sessions.TryGetValue(session.PeerId, out replaced);
             _sessions[session.PeerId] = session;
+            // Kopukluk beklemesindeki gelen teklif: eş geri geldi, teklifi yinelemesi için süre yeniden başlar.
+            foreach (var s in _states.Values)
+                if (s.PeerId == session.PeerId && s.Session is null && IsAwaitingDelivery(s)) DetachLocked(s);
             if (session.BleId is { } bleId)
             {
                 // Aynı BLE kimliğinden başka anahtarla gelen oturum öncekinin yerini alır; eski kimlik "Yakında" kalmaz.
@@ -390,7 +408,7 @@ public sealed class TransferCoordinator : IAsyncDisposable
                 if (_sessions.TryGetValue(session.PeerId, out var cur) && ReferenceEquals(cur, session))
                     _sessions.Remove(session.PeerId);
             }
-            FailNegotiating(session.PeerId, UserError.Of(UserErrorCode.BleDisconnected));
+            OnSessionEnded(session);
             CompleteBle(session);
             PeersChanged?.Invoke();
         }
@@ -493,7 +511,7 @@ public sealed class TransferCoordinator : IAsyncDisposable
         if ((!addr || s.AddrFailed) && (!hs || s.HotspotFailed)) s.PathFailed.TrySetResult(last);
     }
 
-    private void FailNegotiating(string peerId, UserError message)
+    private void FailNegotiating(string peerId, UserError message, bool receivers = true)
     {
         State[] list;
         lock (_lock) list = [.. _states.Values.Where(s => s.PeerId == peerId)];
@@ -502,9 +520,271 @@ public sealed class TransferCoordinator : IAsyncDisposable
             // Veri kanalı bağımsızdır (TCP); yalnız pazarlık aşamasındakiler BLE'ye muhtaçtır.
             // Push bekleyen aktarımın henüz BLE oturumu yoktur: eski oturumun kapanması onu düşürmez (§9).
             if (s.PushWaiting) continue;
+            if (!receivers && s.Role == TransferRole.Receiver) continue;   // gelen teklifler: OnSessionEnded
             if (s.Phase is TransferPhase.Negotiating or TransferPhase.AwaitingApproval)
                 s.Fail(message);
         }
+    }
+
+    // ---------------------------------------------------------------- onay bekleyen teklifin yeni oturuma taşınması
+
+    /// <summary>
+    /// Oturum bitti. Gönderenin pazarlığı o oturuma muhtaçtır (hemen düşer). <c>accept</c>'i henüz yollanmamış gelen teklif ise
+    /// aynı eşin yeni oturumunu bekler; çoktan yeni bir oturuma bağlanmışsa (eskinin geç kapanışı) dokunulmaz.
+    /// </summary>
+    private void OnSessionEnded(PeerSession session)
+    {
+        lock (_lock)
+        {
+            foreach (var s in _states.Values)
+                if (s.PeerId == session.PeerId && IsAwaitingDelivery(s) && (s.Session is null || ReferenceEquals(s.Session, session)))
+                    DetachLocked(s);
+        }
+        FailNegotiating(session.PeerId, UserError.Of(UserErrorCode.BleDisconnected), receivers: false);
+    }
+
+    /// <summary>Gelen teklif sürüyor ve <c>accept</c> henüz hiçbir oturuma yazılmadı.</summary>
+    private static bool IsAwaitingDelivery(State s) =>
+        s.Role == TransferRole.Receiver && s.AcceptSession is null && s.FailureMessage is null && !s.IsTerminal;
+
+    /// <summary>Eşin şu an açık olan ve aynı statik anahtarı kanıtlamış oturumu; yoksa null.</summary>
+    private PeerSession? LiveSessionLocked(State s) =>
+        _sessions.TryGetValue(s.PeerId, out var x) && !x.Closed.IsCancellationRequested && x.PublicKey.AsSpan().SequenceEqual(s.PeerKey) ? x : null;
+
+    /// <summary>Aktarımı oturumsuz bırakır ve <see cref="TransferTimeouts.OfferResume"/> beklemesini (yeniden) başlatır.</summary>
+    private void DetachLocked(State s)
+    {
+        s.Session = null;
+        if (s.Bound.Task.IsCompleted) s.Bound = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var left = s.ResumeDeadline - _o.Time.GetUtcNow();   // sürekli kopup bağlanan eş beklemeyi sınırsız uzatamaz
+        var wait = left < _o.Timeouts.OfferResume ? left : _o.Timeouts.OfferResume;
+        _ = ExpireDetachedAsync(s, ++s.ResumeEpoch, wait > TimeSpan.Zero ? wait : TimeSpan.Zero);
+    }
+
+    private void BindLocked(State s, PeerSession session)
+    {
+        s.Session = session;
+        s.ResumeEpoch++;
+        s.Touch(_o.Time);
+        s.Bound.TrySetResult();
+    }
+
+    /// <summary>
+    /// Bekleme doldu: eş geri bağlanmış ama teklifi yinelememişse (iPhone bir kez yineler) o oturum kullanılır;
+    /// eş dönmediyse aktarım bağlantı koptu ile biter.
+    /// </summary>
+    private async Task ExpireDetachedAsync(State s, int epoch, TimeSpan wait)
+    {
+        try
+        {
+            if (wait == TimeSpan.Zero) await Task.Yield();   // çağıran _lock tutuyor
+            await Task.Delay(wait, _o.Time, s.Cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { return; }
+
+        PeerSession? back;
+        lock (_lock)
+        {
+            if (epoch != s.ResumeEpoch || s.Session is not null || !IsAwaitingDelivery(s)) return;
+            back = LiveSessionLocked(s);
+            if (back is { HelloReceived: true } && !ReferenceEquals(back, s.Refused)) BindLocked(s, back);
+            else
+            {
+                back = null;
+                s.FailureMessage = UserError.Of(UserErrorCode.BleDisconnected);   // kilit altında: artık yeniden bağlanamaz
+            }
+        }
+        if (back is null) s.Fail(s.FailureMessage!);
+        else RefreshOfferCode(s, back);
+    }
+
+    /// <summary>
+    /// Aynı transferId ile yinelenen teklif. Yalnız aynı kimlik doğrulanmış statik anahtar ve aynı içerikle, eşin açık oturumundan
+    /// gelirse mevcut aktarım o oturuma bağlanır: yeni pencere/kayıt yok, onay süresi ve hız sınırı etkilenmez, karar yeniden verilmez.
+    /// </summary>
+    private void OnRepeatedOffer(State s, PeerSession session, OfferMessage offer)
+    {
+        var samePeer = s.Role == TransferRole.Receiver && session.PublicKey.AsSpan().SequenceEqual(s.PeerKey);
+        var sameOffer = samePeer && offer.Count == s.Count && offer.Total == s.Total
+                        && offer.Preview.SequenceEqual(s.Preview, StringComparer.Ordinal);
+        bool rebound = false, replay = false, declined = false;
+        lock (_lock)
+        {
+            if (samePeer && !sameOffer) s.Refused = session;
+            if (sameOffer && ReferenceEquals(LiveSessionLocked(s), session))
+            {
+                if (s.IsTerminal)
+                {
+                    declined = s.Phase == TransferPhase.Rejected && !ReferenceEquals(s.Session, session);
+                    if (declined) s.Session = session;
+                }
+                else if (IsAwaitingDelivery(s))
+                {
+                    rebound = !ReferenceEquals(s.Session, session);
+                    if (rebound) BindLocked(s, session);
+                }
+                else if (s.AcceptSession is not null && !ReferenceEquals(s.AcceptSession, session)
+                         && !s.EverConnected && !s.PathClosed && s.Ble is null)
+                {
+                    // accept ölü oturuma yazılmış (teklifin yinelenmesi iPhone'un almadığını gösterir): yeni oturumdan tekrar.
+                    s.Session = s.AcceptSession = session;
+                    replay = true;
+                }
+            }
+        }
+        if (declined) _ = SendSignalQuietly(session, new RejectMessage(s.Id, "declined"));
+        if (rebound) RefreshOfferCode(s, session);
+        if (replay) _ = ReplayAsync(s, session);
+        PlatformLog.Write(rebound || replay || declined
+            ? $"offer yeni oturuma bağlandı {s.Id}."
+            : sameOffer ? "Yinelenen offer yok sayıldı." : "Yinelenen offer yok sayıldı (anahtar veya içerik farklı).");
+    }
+
+    /// <summary>Onay penceresi açıksa yeni oturumun doğrulama kodunu bildirir.</summary>
+    private void RefreshOfferCode(State s, PeerSession session)
+    {
+        lock (s.OfferGate)
+        {
+            if (s.Offer is not { } shown || s.UiDecision.Task.IsCompleted || s.IsTerminal) return;
+            if (shown.VerificationCode == session.VerificationCode) return;
+            s.Offer = shown with { VerificationCode = session.VerificationCode, IsKnownPeer = session.IsKnown };
+            OfferUpdated?.Invoke(s.Offer);
+        }
+    }
+
+    /// <summary>Gelen teklifin bağlı olduğu açık oturum; koptuysa yeni oturuma bağlanana (veya aktarım bitene) kadar bekler.</summary>
+    private async Task<PeerSession> BoundSessionAsync(State s, CancellationToken ct)
+    {
+        while (true)
+        {
+            Task bound;
+            lock (_lock)
+            {
+                if (s.Session is { } current)
+                {
+                    if (ReferenceEquals(LiveSessionLocked(s), current)) return current;
+                    DetachLocked(s);   // kapandı/yerine yenisi geldi ama kapanışı henüz işlenmedi
+                }
+                bound = s.Bound.Task;
+            }
+            await bound.WaitAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary><c>accept</c>'i açık bir oturuma yazar; yazılamazsa yeni oturumu bekler.</summary>
+    private async Task<PeerSession> SendAcceptAsync(State s, CancellationToken ct)
+    {
+        var accept = new AcceptMessage(s.Id);
+        while (true)
+        {
+            var peer = await BoundSessionAsync(s, ct).ConfigureAwait(false);
+            await s.SendLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                RegisterData(s, peer);
+                Update(s, TransferPhase.Connecting);
+                lock (_lock)
+                {
+                    if (!ReferenceEquals(s.Session, peer)) continue;
+                    s.AcceptSession = peer;
+                    s.Delivered.Add(accept);
+                }
+                await peer.Channel.SendSignalAsync(accept, ct).ConfigureAwait(false);
+                return peer;
+            }
+            catch (Exception ex) when (IsSendFailure(ex))
+            {
+                PlatformLog.Write($"accept yazılamadı {s.Id}: {ex.GetType().Name}; yeni oturum bekleniyor.");
+                Update(s, TransferPhase.AwaitingApproval);
+                lock (_lock)
+                {
+                    s.AcceptSession = null;
+                    s.Delivered.Clear();
+                    s.Refused = peer;
+                    if (ReferenceEquals(s.Session, peer)) DetachLocked(s);
+                }
+            }
+            finally
+            {
+                s.SendLock.Release();
+            }
+        }
+    }
+
+    private static bool IsSendFailure(Exception ex) =>
+        ex is IOException or ObjectDisposedException or ProtocolException or NoiseException or InvalidOperationException;
+
+    /// <summary>Veri kanalı kaydı (el sıkışma deseni eşin oturumununkiyle aynı olmalı); biten aktarıma kayıt açılmaz.</summary>
+    private void RegisterData(State s, PeerSession session)
+    {
+        lock (s.Gate)
+        {
+            if (s.IsTerminal) return;
+            s.Registration?.Dispose();
+            s.Registration = _o.Pending.Register(s.Id, s.PeerKey, ch => OnDataConnectionAsync(s, ch), session.Channel.Kind, () => KeepExisting(s));
+            s.RegisteredKind = session.Channel.Kind;
+        }
+    }
+
+    /// <summary>
+    /// <c>addr</c>/<c>hotspot</c>. Alıcıda eşin o anki oturumuna gider ve saklanır: teklif yeni oturumdan yinelenirse
+    /// <c>accept</c> ile birlikte tekrar gönderilir (ölü oturuma yazılan kaybolmaz).
+    /// </summary>
+    private async Task SendPathMessageAsync(State s, PeerSession session, SignalMessage message, CancellationToken ct)
+    {
+        if (s.Role == TransferRole.Sender)
+        {
+            await session.Channel.SendSignalAsync(message, ct).ConfigureAwait(false);
+            return;
+        }
+        await s.SendLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            PeerSession target;
+            lock (_lock)
+            {
+                s.Delivered.Add(message);
+                target = LiveSessionLocked(s) ?? session;
+            }
+            try { await target.Channel.SendSignalAsync(message, ct).ConfigureAwait(false); }
+            catch (Exception ex) when (IsSendFailure(ex)) { PlatformLog.Write($"yol mesajı yazılamadı {s.Id}: {ex.GetType().Name}."); }
+        }
+        finally
+        {
+            s.SendLock.Release();
+        }
+    }
+
+    private async Task ReplayAsync(State s, PeerSession session)
+    {
+        try
+        {
+            await s.SendLock.WaitAsync(s.Cts.Token).ConfigureAwait(false);
+            try
+            {
+                SignalMessage[] messages;
+                lock (_lock)
+                {
+                    if (!ReferenceEquals(s.AcceptSession, session)) return;
+                    messages = [.. s.Delivered];
+                }
+                if (s.RegisteredKind != session.Channel.Kind) RegisterData(s, session);
+                s.Touch(_o.Time);   // bağlantı bekleme süresi yeniden başlar
+                foreach (var m in messages) await SendSignalQuietly(session, m).ConfigureAwait(false);
+            }
+            finally
+            {
+                s.SendLock.Release();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Alıcıda teklif yeni oturuma taşınmış olabilir: yedek yollar güncel oturumu kullanır.</summary>
+    private PeerSession CurrentSession(State s, PeerSession fallback)
+    {
+        if (s.Role == TransferRole.Sender) return fallback;
+        lock (_lock) return LiveSessionLocked(s) ?? fallback;
     }
 
     // ---------------------------------------------------------------- BLE küçük dosya yolu (§7.3)
@@ -819,13 +1099,12 @@ public sealed class TransferCoordinator : IAsyncDisposable
 
     private void OnOffer(PeerSession session, OfferMessage offer)
     {
-        lock (_lock)
+        State? repeated;
+        lock (_lock) _states.TryGetValue(offer.TransferId, out repeated);
+        if (repeated is not null)
         {
-            if (_states.ContainsKey(offer.TransferId))
-            {
-                PlatformLog.Write("Yinelenen offer yok sayıldı.");
-                return;
-            }
+            OnRepeatedOffer(repeated, session, offer);
+            return;
         }
         var known = IsKnownPeer(session);
         // §3.4: eşli olmayan (tanıdık/bilinmeyen) cihazdan reddedilen teklifin ardından 2 dk sessizlik.
@@ -842,7 +1121,10 @@ public sealed class TransferCoordinator : IAsyncDisposable
         }
 
         var state = new State(offer.TransferId, TransferRole.Receiver, session.PeerId, session.Name,
-            (byte[])session.PublicKey.Clone(), offer.Count, offer.Total) { Preview = offer.Preview, KnownAtStart = known };
+            (byte[])session.PublicKey.Clone(), offer.Count, offer.Total) {
+            Preview = offer.Preview, KnownAtStart = known, Session = session,
+            ResumeDeadline = _o.Time.GetUtcNow() + _o.Timeouts.Approval + _o.Timeouts.OfferResume,
+        };
         string? rejectReason = null;
         lock (_lock)
         {
@@ -936,24 +1218,37 @@ public sealed class TransferCoordinator : IAsyncDisposable
         bool accepted = true;
         if (!auto)
         {
-            OfferReceived?.Invoke(new OfferRequest(s.Id, s.PeerId, s.PeerName, s.Count, s.Total, s.Preview, session.VerificationCode, session.IsKnown));
-            try { accepted = await s.UiDecision.Task.WaitAsync(_o.Timeouts.Approval, ct).ConfigureAwait(false); }
+            lock (s.OfferGate)
+            {
+                PeerSession shownOn;
+                lock (_lock) shownOn = s.Session ?? session;
+                s.Offer = new OfferRequest(s.Id, s.PeerId, s.PeerName, s.Count, s.Total, s.Preview, shownOn.VerificationCode, shownOn.IsKnown);
+                OfferReceived?.Invoke(s.Offer);
+            }
+            try { accepted = await s.UiDecision.Task.WaitAsync(_o.Timeouts.Approval, _o.Time, ct).ConfigureAwait(false); }
             catch (TimeoutException) { accepted = false; }
         }
         if (!accepted)
         {
             if (!session.IsPaired) Silence(session.PeerId);
-            await SendSignalQuietly(session, new RejectMessage(s.Id, "declined")).ConfigureAwait(false);
+            // Kopuksa gönderilemez: teklif yeni oturumdan yinelenince ret tekrar gider (OnRepeatedOffer).
+            PeerSession? live;
+            lock (_lock) live = LiveSessionLocked(s);
+            if (live is not null) await SendSignalQuietly(live, new RejectMessage(s.Id, "declined")).ConfigureAwait(false);
             Finish(s, TransferPhase.Rejected, null);
             return;
         }
 
+        // Onay kopukluk sırasında verildiyse eşin yeni oturumu beklenir (aynı statik anahtar).
+        var peer = await BoundSessionAsync(s, ct).ConfigureAwait(false);
+
         if (!auto && !session.IsKnown)
         {
             // §3.1: onaylanan karşı taraf "tanıdık cihaz" olarak hatırlanır (sonraki bağlantılar IK); reddedilen saklanmaz.
-            _o.Trusted.Add(session.PublicKey, session.Name, familiar: true);
+            _o.Trusted.Add(peer.PublicKey, peer.Name, familiar: true);
             session.IsKnown = true;
-            PlatformLog.Write($"Tanıdık cihaz kaydedildi: '{session.Name}'");
+            peer.IsKnown = true;
+            PlatformLog.Write($"Tanıdık cihaz kaydedildi: '{peer.Name}'");
             PeersChanged?.Invoke();
         }
 
@@ -961,14 +1256,12 @@ public sealed class TransferCoordinator : IAsyncDisposable
         s.Store = store;
         if (store.GetFreeSpaceBytes() - TransferLimits.DefaultSpaceMarginBytes < s.Total)   // §6.5: kabulden önce
         {
-            await SendSignalQuietly(session, new RejectMessage(s.Id, "no_space")).ConfigureAwait(false);
+            await SendSignalQuietly(peer, new RejectMessage(s.Id, "no_space")).ConfigureAwait(false);
             throw new TransferException(UserError.Of(UserErrorCode.NoDiskSpace));
         }
 
-        s.Registration = _o.Pending.Register(s.Id, s.PeerKey, ch => OnDataConnectionAsync(s, ch), session.Channel.Kind, () => KeepExisting(s));
-        Update(s, TransferPhase.Connecting);
-        await session.Channel.SendSignalAsync(new AcceptMessage(s.Id), ct).ConfigureAwait(false);
-        await RunPathAsync(s, session, ct).ConfigureAwait(false);
+        peer = await SendAcceptAsync(s, ct).ConfigureAwait(false);
+        await RunPathAsync(s, peer, ct).ConfigureAwait(false);
     }
 
     /// <summary>Teklifi kabul/ret eder (<see cref="OfferReceived"/> yanıtı).</summary>
@@ -1064,7 +1357,7 @@ public sealed class TransferCoordinator : IAsyncDisposable
             if (s.Phase >= TransferPhase.Completed || s.PathClosed) return;
             s.HotspotSent = true;   // gönderim başladı: bilinmeyen eşse aktarım nasıl biterse bitsin parola yenilenir
         }
-        await session.Channel.SendSignalAsync(new HotspotMessage(s.Id, ip, port, cfg.Ssid, cfg.Passphrase), ct).ConfigureAwait(false);
+        await SendPathMessageAsync(s, session, new HotspotMessage(s.Id, ip, port, cfg.Ssid, cfg.Passphrase), ct).ConfigureAwait(false);
         PlatformLog.Write($"hotspot gönderildi {s.Id}: {ip}:{port}");
     }
 
@@ -1080,7 +1373,7 @@ public sealed class TransferCoordinator : IAsyncDisposable
         if (!extra) s.ConnectTimeout = _o.Timeouts.Connect;
         s.Touch(_o.Time);
         var cands = ips.Select(ip => new AddrCandidate(ip, port)).ToArray();
-        await session.Channel.SendSignalAsync(new AddrMessage(s.Id, cands), ct).ConfigureAwait(false);
+        await SendPathMessageAsync(s, session, new AddrMessage(s.Id, cands), ct).ConfigureAwait(false);
         PlatformLog.Write($"addr gönderildi {s.Id}: {cands.Length} aday, port {port}{(extra ? " (ek yol)" : "")}");
     }
 
@@ -1242,6 +1535,7 @@ public sealed class TransferCoordinator : IAsyncDisposable
         }
 
         // §7: doğrudan yol → etkin nokta → BLE (küçük dosya) → aktarma sunucusu.
+        session = CurrentSession(s, session);
         var why = BleIneligibleReason(s.Total, session);
         if (why is null)
         {
@@ -1689,6 +1983,25 @@ public sealed class TransferCoordinator : IAsyncDisposable
 
         public IReadOnlyList<IFileSource>? Files;
         public IReadOnlyList<string> Preview = [];
+
+        // Gelen teklifin sinyal oturumu (PROTOCOL §5). Session..ResumeEpoch koordinatörün _lock'ı altında yazılır.
+        /// <summary>Teklifin bağlı olduğu oturum; koptuysa null.</summary>
+        public PeerSession? Session;
+        /// <summary><c>accept</c>'in yazıldığı oturum; null: henüz yazılmadı.</summary>
+        public PeerSession? AcceptSession;
+        /// <summary>Farklı içerik yollayan ya da yazılamayan oturum: yinelenen teklifsiz ona bağlanılmaz.</summary>
+        public PeerSession? Refused;
+        /// <summary><c>accept</c> ve sonrasındaki yol mesajları (yeni oturuma tekrar için).</summary>
+        public readonly List<SignalMessage> Delivered = [];
+        public TaskCompletionSource Bound = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int ResumeEpoch;
+        public DateTimeOffset ResumeDeadline;
+        public HandshakeKind RegisteredKind;
+        /// <summary>Alıcıda sinyal gönderim sırası (accept, yol mesajlarından önce).</summary>
+        public SemaphoreSlim SendLock { get; } = new(1, 1);
+        public object OfferGate { get; } = new();
+        /// <summary>Kullanıcıya gösterilen teklif (<see cref="OfferGate"/> altında).</summary>
+        public OfferRequest? Offer;
         public FileSystemPartialStore? Store;
         public IDisposable? Registration;
         public string? RejectReason;

@@ -1,4 +1,5 @@
 using WinDrop.Core.Protocol;
+using WinDrop.Core.Transfer;
 using WinDrop.Core.Tests.Support;
 using Xunit;
 
@@ -47,10 +48,12 @@ public sealed class TcpFramingTests
     }
 
     [Fact]
-    public async Task Read_TruncatedHeaderOrBody_Throws()
+    public async Task Read_TruncatedHeaderOrBody_IsConnectionLoss()
     {
-        await Assert.ThrowsAsync<ProtocolException>(async () => await TcpFraming.ReadMessageAsync(new MemoryStream([0x00])));
-        await Assert.ThrowsAsync<ProtocolException>(async () => await TcpFraming.ReadMessageAsync(new MemoryStream([0x00, 0x05, 1, 2, 3])));
+        // Erken akış sonu protokol ihlali değil kopmadır: alıcı kısmi dosyaları korur, aynı transferId ile devam eder.
+        await Assert.ThrowsAsync<ConnectionLostException>(async () => await TcpFraming.ReadMessageAsync(new MemoryStream([0x00])));
+        await Assert.ThrowsAsync<ConnectionLostException>(async () => await TcpFraming.ReadMessageAsync(new MemoryStream([0x00, 0x05, 1, 2, 3])));
+        await Assert.ThrowsAsync<ConnectionLostException>(async () => await TcpFraming.ReadHandshakeMessageAsync(new MemoryStream([0x00, 0x05])));
     }
 
     [Fact]

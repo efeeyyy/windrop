@@ -42,11 +42,7 @@ public partial class IncomingOfferWindow : Window
             FoldersText.Text = Strings.Format("Offer.Folders", string.Join(", ", folders));
             FoldersText.Visibility = Visibility.Visible;
         }
-        if (offer.VerificationCode is { } code)
-        {
-            CodeText.Text = Strings.Format("Offer.Code", code) + "\n" + Strings.Get("Offer.Unknown");
-            CodeText.Visibility = Visibility.Visible;
-        }
+        ShowCode(offer.VerificationCode);
         AutomationProperties.SetName(this, Strings.Get("Offer.Title") + ": " + MessageText.Text);
         AutomationProperties.SetLiveSetting(TimeoutText, AutomationLiveSetting.Off);
         UpdateTimeout();
@@ -58,6 +54,13 @@ public partial class IncomingOfferWindow : Window
         _timer.Start();
         PopupStack.Add(this);
         Closed += (_, _) => { _timer.Stop(); Answer(false); };
+    }
+
+    /// <summary>PROTOCOL §3.1 doğrulama kodu; oturuma özgüdür (teklif yeni oturuma taşınınca değişir). null: kod yok.</summary>
+    public void ShowCode(string? code)
+    {
+        CodeText.Text = code is null ? "" : Strings.Format("Offer.Code", code) + "\n" + Strings.Get("Offer.Unknown");
+        CodeText.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateTimeout() => TimeoutText.Text = Strings.Format("Offer.Timeout", _remaining);

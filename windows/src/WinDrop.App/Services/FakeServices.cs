@@ -69,6 +69,8 @@ public sealed class FakeTransferService : ITransferService
 
     public event EventHandler<IncomingOffer>? OfferReceived;
 
+    public event EventHandler<IncomingOffer>? OfferUpdated { add { } remove { } }   // sahte serviste BLE oturumu yok
+
     public event EventHandler<RelayApproval>? RelayApprovalRequested;
 
     /// <summary>Deneme: aktarma sunucusu onayı üretir.</summary>
