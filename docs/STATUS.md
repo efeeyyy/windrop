@@ -10,13 +10,13 @@ aktarma sunucusu (izolasyonlu ağ, veri kotası onayıyla). Uçtan uca Noise (IK
 UX (Efe): kurulumsuz, eşleştirme isteğe bağlı (XX + alıcı onayı + 4 haneli kod), izinler yalnız "Gönder"de,
 gelen medya Galeri'ye en yeni tarihle, paylaşım menüsü rehberi, tema Sistem/Açık/Koyu, TR + EN.
 
-## Kod ve doğrulama (2026-11-18)
+## Kod ve doğrulama (2026-12-21)
 | Parça | Yer | Durum |
 |---|---|---|
 | C# çekirdek | `windows/src/WinDrop.Core` | 340 test geçiyor |
-| Windows servisleri | `windows/src/WinDrop.Platform` | 239 test geçiyor |
+| Windows servisleri | `windows/src/WinDrop.Platform` | 255 test geçiyor |
 | Windows uygulaması (WPF) | `windows/src/WinDrop.App` | Derleniyor, 0 uyarı |
-| Swift çekirdek | `ios/WinDropKit` | 113 test (SwiftBox WSL) |
+| Swift çekirdek | `ios/WinDropKit` | 117 test (SwiftBox WSL) |
 | iOS uygulaması + uzantı | `ios/App` (XcodeGen) | CI yeşil (run 44389711940), IPA `dist/WinDrop-unsigned.ipa` + Release `v0.3.0` (1,56 MB, 18 Kas) |
 | Aktarma/push sunucusu | `relay/` | 52 test; Cloudflare'e henüz kurulmadı |
 | Çapraz uyum | `windows/tools/WinDrop.Interop` | TCP 6/6 + relay 3/3 PASS |
@@ -31,6 +31,18 @@ Komutlar:
 - iOS Release (yeniden derlemeden, son başarılı iOS CI IPA'sı): `gh workflow run ios-release.yml -f version=x.y.z`
 
 ## ŞU AN YARIM — ilk iş bunlar
+0. **`fix/scan-critical` dalı (21 Ara):** genel taramada bulunan dört ciddi hata düzeltildi: PC'de ~20 sn'den sonra
+   verilen onayın boşa gitmesi, çerçeve ortasında kopan TCP'nin devamı öldürmesi, iPhone'dan yavaş bağlantıda gönderimin
+   30 sn'de kesilmesi, `install.ps1 -InstallRoot`'un yabancı klasörü silmesi. main'e birleştirme Efe'nin onayını bekler.
+   Kurulu 0.3.0 bunları içermez: cihaz denemesi (madde 1) yeni Windows + iOS sürümüyle yapılmalı. Gerçek cihazda denenmedi.
+   Listesiz (0.3.0) kurulum yeni `uninstall.ps1` ile klasörü silmez; önce yeni sürümü üstüne kurmak yeterli.
+   **Taramadan kalan, kodda doğrulanan:** çökme sonrası etkin nokta özgün ayar yedeğinin üzerine yazılması
+   (`HotspotManager.cs`), devamda boş alan denetiminin tüm boyutu sayması (`FileReceiver.cs`), PC eşleştirmede 60 sn sonra
+   "Kabul"ün başarılı görünmesi (`PairingViewModel.cs`), iOS eşleştirme iptalinin durmaması (`PairingController.swift`),
+   iOS `.part` dosyalarının temizlenmemesi (`Storage.swift`).
+   **Taramada bildirilen, doğrulanmayan:** iOS'ta kopma sonrası devam ve `cancel` yok; etkin nokta durumunda BLE yedeğinin
+   reddi; iptal/kopma sonrası PC onay penceresinin açık kalması; sürücüler arası taşımada 30 sn yanlış zaman aşımı; relay'de
+   geri basınç yok.
 1. **Cihaz denemesi (Efe):** Windows 0.3.0 bu PC'de kurulu. iOS 0.3.0: GitHub Release `v0.3.0` ya da
    `dist\WinDrop-unsigned.ipa` (aynı dosya, SHA256 `7e5c4e9e…`). IPA artık App Group yetkisini ad-hoc imzayla
    taşıyor → Sideloadly/SideStore grubu görür, uygulama ile paylaşım uzantısı tek kimlik olmalı (Ayarlar > Tanılama
@@ -62,7 +74,7 @@ RollingFileLog kararsız testi düzeltildi; iOS IPA'ya yetki gömme; `ios-releas
 - Yeniden kurulumda çalışan `WinDrop.App` kapatılmalı (Stop-Process); Efe'ye haber ver.
 - iPhone kurulum: Sideloadly + iTunes **web** sürümü + Apple Mobile Device Support (Store sürümü çalışmaz).
 - SwiftBox WSL: `C:\Users\Efe\WSL\swiftbox` (imaj `C:\Users\Efe\WSL\images\` silinebilir).
-- GitHub: `efeeyyy/windrop` (herkese açık / public, `MIT` lisansı). `sideloadlydaemon.log` tüm git geçmişinden temizlendi (2026-12-21).
+- GitHub: `efeeyyy/windrop` (herkese açık / public, `MIT` lisansı).
 - Güvenlik duvarı: ürün kuralları kurulu ("WinDrop data", "WinDrop hotspot data").
 
 ## Cihazda doğrulananlar (Efe, iPhone + bu PC, 18–19 Eki)

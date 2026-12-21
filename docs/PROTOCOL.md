@@ -333,11 +333,12 @@ Aşımda aktarım anlaşılır, yerelleştirilmiş hatayla biter; hiçbir satır
 | 5 sn | onaylı BLE yazması |
 | 60 sn | PC teklif onay penceresi (zaman aşımı = ret); iPhone onay sayfası (PC→iPhone teklif) |
 | 20 sn / 80 sn | iPhone gönderen: 20 sn yanıt yoksa oturumu tazeler; toplam 80 sn sonra "yanıt vermedi" (§8) |
+| 20 sn | PC alıcı: onay beklerken kopan oturumun yenilenmesini bekleme (§8) |
 | 80 sn | PC gönderen: iPhone'un teklif yanıtını bekleme |
 | 30 sn | kabulden sonra yol bilgisi (`addr`/`hotspot`/`bleData`/`relay`) bekleme |
 | 1,5 sn | doğrudan yolda aday başına bağlanma (§7.1) |
 | 120 sn | etkin noktaya katılma bekleme |
-| 30 sn | TCP veri oturumunda boşta kalma (TCP keepalive açık); BLE veri oturumunda eşin çerçeve göndermemesi |
+| 30 sn | TCP veri oturumunda boşta kalma: iki yönde de ilerleme yoksa (TCP keepalive açık); BLE veri oturumunda eşin çerçeve göndermemesi |
 | 2 dk | etkin noktanın son aktarımdan sonra kapanması (§7.2) |
 | 60 sn | relay: eş gelmezse oda kapanır; boşta kapanış (§7.4) |
 | 5 dk | push sonrası PC'nin bekleyen teklifi tutması (§9) |
@@ -351,6 +352,10 @@ Aşımda aktarım anlaşılır, yerelleştirilmiş hatayla biter; hiçbir satır
   - iPhone alıcı (PC→iPhone teklif): onay sayfası 60 sn; PC gönderen 80 sn bekler.
   - iPhone gönderen (iPhone→PC teklif): 20 sn yanıt gelmezse oturumu tazeler (yalnız oturum yenilendiyse teklifi bir kez
     yeniden gönderir); toplam 80 sn sonra "yanıt vermedi" der.
+- **Yenilenen oturumda teklif (PC alıcı):** `accept` yollanmadan oturum koparsa PC teklifi düşürmez, 20 sn yeni oturumu
+  bekler. Aynı `transferId`'li teklif yalnız **aynı statik anahtar ve aynı içerikle** (adet, toplam, `preview`) mevcut
+  aktarıma bağlanır: ikinci pencere açılmaz, onay süresi yeniden başlamaz. Kopukken verilen karar yeni oturumdan yollanır.
+  Doğrulama kodu oturuma özgüdür (§3.1): kod değişirse iki taraf da yenisini gösterir.
 - iOS arka plandayken gelen `offer` yerel bildirim olur; dokununca uygulama öne gelir ve aktarım
   başlar (arka planda büyük aktarım hedeflenmez).
 
