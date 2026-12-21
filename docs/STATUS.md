@@ -1,6 +1,6 @@
 # STATUS — devir notu
 
-Son güncelleme: 2026-11-18. Yeni oturum önce bunu, sonra `docs/review/DECISIONS.md`, gerekirse
+Son güncelleme: 2026-12-21. Yeni oturum önce bunu, sonra `docs/review/DECISIONS.md`, gerekirse
 `ARCHITECTURE.md` / `PROTOCOL.md` okur. Ayrıntılı geçmiş git log'da.
 
 ## Ne bu proje
@@ -14,7 +14,7 @@ gelen medya Galeri'ye en yeni tarihle, paylaşım menüsü rehberi, tema Sistem/
 | Parça | Yer | Durum |
 |---|---|---|
 | C# çekirdek | `windows/src/WinDrop.Core` | 340 test geçiyor |
-| Windows servisleri | `windows/src/WinDrop.Platform` | 211 test geçiyor |
+| Windows servisleri | `windows/src/WinDrop.Platform` | 239 test geçiyor |
 | Windows uygulaması (WPF) | `windows/src/WinDrop.App` | Derleniyor, 0 uyarı |
 | Swift çekirdek | `ios/WinDropKit` | 113 test (SwiftBox WSL) |
 | iOS uygulaması + uzantı | `ios/App` (XcodeGen) | CI yeşil (run 44389711940), IPA `dist/WinDrop-unsigned.ipa` + Release `v0.3.0` (1,56 MB, 18 Kas) |
@@ -30,12 +30,8 @@ Komutlar:
 - iOS çeviri denetimi: `py -3 ios\App\Localization\check-xcstrings.py`
 - iOS Release (yeniden derlemeden, son başarılı iOS CI IPA'sı): `gh workflow run ios-release.yml -f version=x.y.z`
 
-## ŞU AN YARIM (2026-11-18) — ilk iş bunlar
-0. **(2026-12-10) Dal `fix/windows-small-deferred` (`7ef51a1`, gönderildi):** ertelenen küçük Windows maddeleri
-   #22/#23/#24 + iPhone ret nedenlerinin yerelleştirilmiş mesajları. Yerelde Core 340 + Platform 239 test geçti.
-   Yapılacak: `windows.yml` sonucunu kontrol et (`gh run list --branch fix/windows-small-deferred`) → yeşilse
-   main'e hızlı ileri birleştir (Efe önceki dalda birleştirmeyi onaylamıştı; bu dal için sor) → STATUS'tan bu maddeyi sil.
-1. **Cihaz denemesi (Efe):** Windows 0.3.0 bu PC'de kurulu. iOS 0.3.0: GitHub Release `v0.3.0` (`8f77917`) ya da
+## ŞU AN YARIM — ilk iş bunlar
+1. **Cihaz denemesi (Efe):** Windows 0.3.0 bu PC'de kurulu. iOS 0.3.0: GitHub Release `v0.3.0` ya da
    `dist\WinDrop-unsigned.ipa` (aynı dosya, SHA256 `7e5c4e9e…`). IPA artık App Group yetkisini ad-hoc imzayla
    taşıyor → Sideloadly/SideStore grubu görür, uygulama ile paylaşım uzantısı tek kimlik olmalı (Ayarlar > Tanılama
    "Ortak kimlik"). Denenecek: iki yönde aktarım, paylaşım menüsünden gönderim, PC teklif penceresi (odak çalmıyor,
@@ -52,7 +48,7 @@ Komutlar:
    "ertelendi" listeleri.
 5. Karar bekleyen: iOS "eşli bilgisayarlardan otomatik kabul" varsayılanı açık (inceleme riskli buldu; Efe'ye soruldu).
 6. Ortam: bu makinede git `user.name`/`user.email` ayarlı değil; commit için `git -c user.name=... -c user.email=...`
-   (önceki commit'lerdeki kimlik) kullanıldı. `fix/windows-app-review` dalı birleştirildi, silinmedi.
+   (önceki commit'lerdeki kimlik) kullanıldı. `fix/windows-app-review` ve `fix/windows-small-deferred` dalları `main`'e birleştirilip temizlendi.
 
 Yapıldı (15–18 Kas): Windows inceleme düzeltmeleri main'de; PROTOCOL.md yeniden düzenlendi ve tüm kod/belge `§`
 atıfları yeni numaralarda (kalan yalnız `docs/review/` tarihsel raporları: `docs/review/protocol-section-refs.txt`);
@@ -66,8 +62,7 @@ RollingFileLog kararsız testi düzeltildi; iOS IPA'ya yetki gömme; `ios-releas
 - Yeniden kurulumda çalışan `WinDrop.App` kapatılmalı (Stop-Process); Efe'ye haber ver.
 - iPhone kurulum: Sideloadly + iTunes **web** sürümü + Apple Mobile Device Support (Store sürümü çalışmaz).
 - SwiftBox WSL: `C:\Users\Efe\WSL\swiftbox` (imaj `C:\Users\Efe\WSL\images\` silinebilir).
-- GitHub: `efeeyyy/windrop` (özel). macOS CI dakikaları sınırlı — yalnız iOS değişince derle.
-  `sideloadlydaemon.log` (UDID içerir) git geçmişinde duruyor; depo açılacaksa geçmiş temizlenmeli.
+- GitHub: `efeeyyy/windrop` (herkese açık / public, `MIT` lisansı). `sideloadlydaemon.log` tüm git geçmişinden temizlendi (2026-12-21).
 - Güvenlik duvarı: ürün kuralları kurulu ("WinDrop data", "WinDrop hotspot data").
 
 ## Cihazda doğrulananlar (Efe, iPhone + bu PC, 18–19 Eki)
@@ -80,4 +75,4 @@ bildirim, 500 MB+ video, aktarım ortasında Wi-Fi kopması/devam, BLE küçük 
 ## Kullanıcıya bağlı / ileride
 - Aktarma sunucusunu Cloudflare'e kurmak (`relay/README.md`, Efe'nin hesabı).
 - Push + otomatik Wi-Fi katılma + 7 gün sınırının kalkması: ücretli Apple hesabı.
-- İmzalı Windows yükleyici (MSIX/Inno), LICENSE seçimi.
+- İmzalı Windows yükleyici (MSIX/Inno).

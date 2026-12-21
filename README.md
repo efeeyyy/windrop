@@ -1,12 +1,15 @@
 # WinDrop
 
-**English summary.** WinDrop is an AirDrop-like file transfer between Windows 11 and iPhone/iPad, with
-end-to-end encryption (Noise protocol) and no accounts. Devices find each other over Bluetooth LE, then
-transfer over the local network / Windows mobile hotspot, or over an optional self-hosted relay
-(Cloudflare Worker, `relay/`). The iOS app is built by CI as an unsigned IPA and installed with
-Sideloadly (no Mac needed; free Apple ID apps expire after 7 days). Windows: `build\publish.ps1`, then
-`install.ps1` (see `docs/INSTALL.md`). Tests: `dotnet test windows\WinDrop.slnx`, `swift test` in
-`ios/WinDropKit`, `npm test` in `relay/`. No license has been chosen yet.
+**English summary.** WinDrop is an AirDrop-like file transfer tool between Windows 11 and iPhone/iPad,
+with end-to-end encryption (Noise IK / XX / XXpsk3) and no user accounts. Devices discover each other
+over Bluetooth LE (working even on multicast-blocked university/enterprise Wi-Fi such as eduroam), then
+transfer over direct LAN TCP, automatic Windows Mobile Hotspot (offline), throttled BLE (small files
+when no Bluetooth audio is active), or an optional self-hosted zero-knowledge relay (Cloudflare Worker +
+Durable Object, `relay/`). The iOS app + Share Extension compile in CI as an unsigned IPA for
+sideloading via Sideloadly or SideStore (no Mac needed; free Apple ID apps expire after 7 days).
+Windows: `build\publish.ps1`, then `install.ps1` (see `docs/INSTALL.md`). Verified by 700+ automated
+tests (`dotnet test windows\WinDrop.slnx`, `swift test` in `ios/WinDropKit`, `npm test` in `relay/`, and
+`windows/tools/WinDrop.Interop/run-interop.sh`). Licensed under the [MIT License](LICENSE).
 
 ## WinDrop nedir
 
@@ -66,8 +69,11 @@ Güncel durum ve devir notu: `docs/STATUS.md`.
 
 ## Bilinen sınırlar
 
-- Lisans henüz seçilmedi; depo özel.
 - Ücretsiz Apple hesabı: uygulama 7 günde sona erer; push için ücretli hesap gerekir.
 - Windows CI'da BLE/etkin nokta donanımı yoktur; bu yollar yalnız gerçek cihazda denenir.
 - `docs/` altındaki bazı belgeler güncelliğini yitirmiştir (`docs/review/infra-docs.md`).
 - Aktarma sunucusu kota/ücretsiz plan sınırlarına tabidir (`relay/README.md`).
+
+## Lisans
+
+Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır. (`protocol/vectors/cacophony.txt` test vektörleri [Unlicense](protocol/vectors/README.md) kapsamındadır.)
