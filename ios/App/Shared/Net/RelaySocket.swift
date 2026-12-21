@@ -39,16 +39,11 @@ enum RelaySocketError: Error, LocalizedError {
     }
 }
 
-private final class IdleFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-    func fire() { lock.lock(); value = true; lock.unlock() }
-    var fired: Bool { lock.lock(); defer { lock.unlock() }; return value }
-}
-
 /// `URLSessionWebSocketTask` -> WinDropKit `WebSocketLike`. Her ikili mesaj = bir Noise mesajı (PROTOCOL §7.4).
 final class RelaySocket: NSObject, WebSocketLike, URLSessionWebSocketDelegate, @unchecked Sendable {
     private let lock = NSLock()
+    /// Boşta kalma: iki yönde de 30 sn ilerleme olmazsa aktarma odası bağlantısı kapatılır (DECISIONS 6).
+    private let idle = IdleWatch(timeout: Timeouts.dataIdle)
     private var session: URLSession?
     private var task: URLSessionWebSocketTask?
     private var openContinuation: CheckedContinuation<Void, Error>?
@@ -115,28 +110,24 @@ final class RelaySocket: NSObject, WebSocketLike, URLSessionWebSocketDelegate, @
     func send(binary: Data) async throws {
         guard let task = currentTask() else { throw SessionError.connectionClosed }
         try await task.send(.data(binary))
+        idle.touch()   // gönderirken alma tarafı yalnız ACK bekler: gönderimin ilerlemesi onu da canlı tutar
     }
 
     func receive() async throws -> WebSocketMessage? {
         guard let task = currentTask() else { return nil }
-        // Boşta kalma: 30 sn mesaj gelmezse aktarım odası bağlantısı kapatılır (DECISIONS 6).
-        let idle = IdleFlag()
-        let timer = Task {
-            try? await Task.sleep(nanoseconds: UInt64(Timeouts.dataIdle * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            idle.fire()
-            task.cancel(with: .goingAway, reason: nil)
-        }
+        let timer = idle.arm { task.cancel(with: .goingAway, reason: nil) }
         defer { timer.cancel() }
         do {
-            switch try await task.receive() {
+            let message = try await task.receive()
+            idle.touch()
+            switch message {
             case .data(let data): return .binary(data)
             case .string(let text): return .text(text)
             @unknown default: throw SessionError.protocolViolation("bilinmeyen WebSocket mesajı")
             }
         } catch {
             if Task.isCancelled { throw error }
-            if idle.fired { throw RelaySocketError.timeout }
+            if idle.expired { throw RelaySocketError.timeout }
             lock.lock()
             let code = closeCode
             lock.unlock()

@@ -32,29 +32,20 @@ enum DataClientError: Error, LocalizedError {
 /// `read(exactly:)` tam istenen kadar okur (fazla okumaz), bu yüzden ara tampon gerekmez.
 final class NWByteStream: ByteStream, @unchecked Sendable {
     private let connection: NWConnection
-    private let lock = NSLock()
-    private var idleExpired = false
-    /// Okuma/yazma bu süre ilerlemezse bağlantı kesilir (DECISIONS 6: TCP veri oturumunda boşta kalma 30 sn).
-    static let idleTimeout: TimeInterval = Timeouts.dataIdle
+    /// Oturumda iki yönde de bu süre ilerleme olmazsa bağlantı kesilir (DECISIONS 6: TCP veri oturumunda boşta kalma 30 sn).
+    private let idle = IdleWatch(timeout: Timeouts.dataIdle)
 
     init(connection: NWConnection) {
         self.connection = connection
     }
 
-    /// Bekleyen bir okuma/yazma için boşta kalma zamanlayıcısı; süre dolarsa bağlantı iptal edilir (bekleyen çağrı hata ile döner).
-    private func armIdleTimer() -> DispatchWorkItem {
-        let item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.lock.lock(); self.idleExpired = true; self.lock.unlock()
-            self.connection.cancel()
-        }
-        DispatchQueue.global().asyncAfter(deadline: .now() + Self.idleTimeout, execute: item)
-        return item
+    /// Bekleyen bir okuma/yazma için boşta kalma bekçisi; süre dolarsa bağlantı iptal edilir (bekleyen çağrı hata ile döner).
+    private func armIdleTimer() -> IdleWatch.Token {
+        idle.arm { [weak self] in self?.connection.cancel() }
     }
 
     private func mapIdle(_ error: Error) -> Error {
-        lock.lock(); defer { lock.unlock() }
-        return idleExpired ? DataClientError.idleTimeout : error
+        idle.expired ? DataClientError.idleTimeout : error
     }
 
     func read(exactly count: Int) async throws -> Data {
@@ -86,6 +77,7 @@ final class NWByteStream: ByteStream, @unchecked Sendable {
             } onCancel: {
                 self.connection.cancel()
             }
+            idle.touch()   // gönderirken okuma yalnız ACK bekler: yazmanın ilerlemesi onu da canlı tutar
         } catch {
             throw mapIdle(error)
         }
@@ -99,7 +91,7 @@ final class NWByteStream: ByteStream, @unchecked Sendable {
         let timer = armIdleTimer()
         defer { timer.cancel() }
         do {
-            return try await withTaskCancellationHandler {
+            let result = try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (cont: CheckedContinuation<(Data, Bool), Error>) in
                     connection.receive(minimumIncompleteLength: 1, maximumLength: maxLength) { data, _, isComplete, error in
                         if let error {
@@ -112,6 +104,8 @@ final class NWByteStream: ByteStream, @unchecked Sendable {
             } onCancel: {
                 self.connection.cancel()
             }
+            idle.touch()
+            return result
         } catch {
             throw mapIdle(error)
         }
