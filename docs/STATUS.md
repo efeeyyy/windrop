@@ -31,9 +31,9 @@ Komutlar:
 - iOS Release (yeniden derlemeden, son başarılı iOS CI IPA'sı): `gh workflow run ios-release.yml -f version=x.y.z`
 
 ## ŞU AN YARIM — ilk iş bunlar
-0. **`fix/scan-critical` dalı (21 Ara):** genel taramada bulunan dört ciddi hata düzeltildi: PC'de ~20 sn'den sonra
+0. **Tarama düzeltmeleri (21 Ara, main'de):** genel taramada bulunan dört ciddi hata düzeltildi: PC'de ~20 sn'den sonra
    verilen onayın boşa gitmesi, çerçeve ortasında kopan TCP'nin devamı öldürmesi, iPhone'dan yavaş bağlantıda gönderimin
-   30 sn'de kesilmesi, `install.ps1 -InstallRoot`'un yabancı klasörü silmesi. main'e birleştirme Efe'nin onayını bekler.
+   30 sn'de kesilmesi, `install.ps1 -InstallRoot`'un yabancı klasörü silmesi.
    Kurulu 0.3.0 bunları içermez: cihaz denemesi (madde 1) yeni Windows + iOS sürümüyle yapılmalı. Gerçek cihazda denenmedi.
    Listesiz (0.3.0) kurulum yeni `uninstall.ps1` ile klasörü silmez; önce yeni sürümü üstüne kurmak yeterli.
    **Taramadan kalan, kodda doğrulanan:** çökme sonrası etkin nokta özgün ayar yedeğinin üzerine yazılması
@@ -59,8 +59,8 @@ Komutlar:
 4. Ertelenen inceleme maddeleri: `windows-core-fixes.md`, `windows-app-fixes.md`, `ios-app-fixes.md` sonundaki
    "ertelendi" listeleri.
 5. Karar bekleyen: iOS "eşli bilgisayarlardan otomatik kabul" varsayılanı açık (inceleme riskli buldu; Efe'ye soruldu).
-6. Ortam: bu makinede git `user.name`/`user.email` ayarlı değil; commit için `git -c user.name=... -c user.email=...`
-   (önceki commit'lerdeki kimlik) kullanıldı. `fix/windows-app-review` ve `fix/windows-small-deferred` dalları `main`'e birleştirilip temizlendi.
+6. Ortam: bu makinede git `user.name`/`user.email` ayarlı değil; commit için
+   `git -c user.name="Efe" -c user.email="293901263+efeeyyy@users.noreply.github.com" commit` kullan (Efe kararı, 21 Ara: gizli adres). `fix/windows-app-review` ve `fix/windows-small-deferred` dalları `main`'e birleştirilip temizlendi.
 
 Yapıldı (15–18 Kas): Windows inceleme düzeltmeleri main'de; PROTOCOL.md yeniden düzenlendi ve tüm kod/belge `§`
 atıfları yeni numaralarda (kalan yalnız `docs/review/` tarihsel raporları: `docs/review/protocol-section-refs.txt`);
