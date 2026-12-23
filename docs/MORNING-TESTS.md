@@ -8,23 +8,23 @@ ellerini gerektiriyor. Sırayla git; her adımda sonucu (çalıştı / hata mesa
 2. Ekranda açık bir Windows Güvenlik Duvarı izin penceresi kalmışsa kapat (gece arayüz testinden).
 3. Windows uygulamasını kur (yönetici gerekmez; güvenlik duvarı adımı için izin penceresi çıkar → Evet):
    ```powershell
-   & "C:\Users\Efe\Desktop\WinDrop\install\remove-test-rules.ps1"
-   Expand-Archive C:\Users\Efe\Desktop\WinDrop\dist\WinDrop-win-x64.zip -DestinationPath $env:TEMP\windrop-setup -Force
+   & ".\install\remove-test-rules.ps1"
+   Expand-Archive .\dist\WinDrop-win-x64.zip -DestinationPath $env:TEMP\windrop-setup -Force
    & "$env:TEMP\windrop-setup\install.ps1"
    ```
    (`remove-test-rules.ps1` yönetici PowerShell ister.) Ayrıntı: `docs/INSTALL.md`.
 4. Etkin nokta API testi (etkin nokta kapalıyken, ~15 sn; eski ayarı geri yükler):
    ```powershell
-   dotnet run --project C:\Users\Efe\Desktop\WinDrop\windows\src\WinDrop.PlatformCheck -- hotspot-cycle
+   dotnet run --project .\windows\src\WinDrop.PlatformCheck -- hotspot-cycle
    ```
 5. AirPods bağlı ve müzik çalarken (Bluetooth ses algısı gerçek donanımda hiç denenmedi):
    ```powershell
-   dotnet run --project C:\Users\Efe\Desktop\WinDrop\windows\src\WinDrop.PlatformCheck -- bt-audio 10
+   dotnet run --project .\windows\src\WinDrop.PlatformCheck -- bt-audio 10
    ```
    Beklenen: `btAudio=True`.
 
 ## 1. iOS uygulamasını yükle
-- IPA hazır: `C:\Users\Efe\Desktop\WinDrop\dist\WinDrop-unsigned.ipa` → Sideloadly ile ücretsiz Apple
+- IPA hazır: `.\dist\WinDrop-unsigned.ipa` → Sideloadly ile ücretsiz Apple
   hesabınla iPhone'a (ve iPad'e) yükle → Ayarlar > Genel > VPN ve Cihaz Yönetimi'nde geliştiriciye güven.
   Yeni sürüm: GitHub Actions > son "iOS" koşusu > "WinDrop-unsigned-ipa".
 

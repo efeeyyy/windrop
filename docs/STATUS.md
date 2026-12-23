@@ -22,10 +22,10 @@ gelen medya Galeri'ye en yeni tarihle, paylaşım menüsü rehberi, tema Sistem/
 | Çapraz uyum | `windows/tools/WinDrop.Interop` | TCP 6/6 + relay 3/3 PASS |
 | CI | `.github/workflows/{ios,interop,windows,relay}.yml` + `ios-release.yml` (elle) | Yol filtreli + concurrency; hepsi yeşil. macOS arm64 kapasite kısıtında iş atanmayıp iptal olabilir → `gh run rerun <id> --failed` |
 
-Komutlar:
+Komutlar (depo kökünden; 23 Ara'dan beri yerel depo `Desktop\E\WinDrop`):
 - Windows: `dotnet test windows\WinDrop.slnx` (dotnet: `C:\Program Files\dotnet\dotnet.exe`)
-- Swift: `wsl -d SwiftBox -u root -- bash -lc ". ~/.local/share/swiftly/env.sh; cd /mnt/c/Users/Efe/Desktop/WinDrop/ios/WinDropKit && swift test"` (önbellek bozuksa `--scratch-path /root/wdbuild`)
-- Çapraz: `wsl -d SwiftBox -u root -- bash -lc "bash /mnt/c/Users/Efe/Desktop/WinDrop/windows/tools/WinDrop.Interop/run-interop.sh"`
+- Swift: `wsl -d SwiftBox -u root -- bash -lc ". ~/.local/share/swiftly/env.sh; cd ios/WinDropKit && swift test"` (önbellek bozuksa `--scratch-path /root/wdbuild`)
+- Çapraz: `wsl -d SwiftBox -u root -- bash -lc "bash windows/tools/WinDrop.Interop/run-interop.sh"`
 - Windows paket: `build\publish.ps1 -Version x.y.z` → `dist\WinDrop-win-x64.zip`
 - iOS çeviri denetimi: `py -3 ios\App\Localization\check-xcstrings.py`
 - iOS Release (yeniden derlemeden, son başarılı iOS CI IPA'sı): `gh workflow run ios-release.yml -f version=x.y.z`

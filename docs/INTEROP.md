@@ -22,7 +22,7 @@ Windows güvenlik duvarı, WSL2 (NAT) sanal arayüzünden gelen bağlantıyı en
 SwiftBox'a yalnız orada .NET 10 SDK kuruldu (`dotnet-install.sh --channel 10.0 --install-dir /root/.dotnet`).
 
 ```
-wsl -d SwiftBox -u root -- bash -lc "bash /mnt/c/Users/Efe/Desktop/WinDrop/windows/tools/WinDrop.Interop/run-interop.sh"
+wsl -d SwiftBox -u root -- bash -lc "bash windows/tools/WinDrop.Interop/run-interop.sh"
 ```
 (Git Bash'ten çağırırsan `MSYS_NO_PATHCONV=1`.) `NOBUILD=1` derlemeyi atlar. Swift çıktısı `/root/swift-build`, .NET çıktısı
 `/root/artifacts` altındadır (Windows `obj/` klasörleriyle çakışmasın diye). Sabit **test** anahtarları betikte (`11..`, `22..`, `33..`); gerçek anahtar değildir.

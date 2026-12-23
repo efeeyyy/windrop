@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # C# <-> Swift çapraz uyum senaryoları (docs/INTEROP.md). WSL (SwiftBox) içinde, localhost üzerinde çalışır.
 #   Önkoşul: swift (swiftly env), dotnet 10 (~/.dotnet). Kullanım: bash run-interop.sh [senaryo...]   (boş = hepsi)
-#   Ortam: REPO (varsayılan /mnt/c/Users/Efe/Desktop/WinDrop), WORK (varsayılan /root/interop-work), NOBUILD=1 derlemeyi atlar.
+#   Ortam: REPO (varsayılan: bu betiğin bulunduğu depo), WORK (varsayılan /root/interop-work), NOBUILD=1 derlemeyi atlar.
 set -u -o pipefail
-REPO=${REPO:-/mnt/c/Users/Efe/Desktop/WinDrop}
+REPO=${REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}
 WORK=${WORK:-/root/interop-work}
 export PATH="$HOME/.dotnet:$PATH"
 [ -f "$HOME/.local/share/swiftly/env.sh" ] && . "$HOME/.local/share/swiftly/env.sh"
