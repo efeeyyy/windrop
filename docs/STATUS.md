@@ -1,6 +1,6 @@
 # STATUS — devir notu
 
-Son güncelleme: 2026-12-21. Yeni oturum önce bunu, sonra `docs/review/DECISIONS.md`, gerekirse
+Son güncelleme: 2026-12-23. Yeni oturum önce bunu, sonra `docs/review/DECISIONS.md`, gerekirse
 `ARCHITECTURE.md` / `PROTOCOL.md` okur. Ayrıntılı geçmiş git log'da.
 
 ## Ne bu proje
@@ -17,10 +17,10 @@ gelen medya Galeri'ye en yeni tarihle, paylaşım menüsü rehberi, tema Sistem/
 | Windows servisleri | `windows/src/WinDrop.Platform` | 255 test geçiyor |
 | Windows uygulaması (WPF) | `windows/src/WinDrop.App` | Derleniyor, 0 uyarı |
 | Swift çekirdek | `ios/WinDropKit` | 117 test (SwiftBox WSL) |
-| iOS uygulaması + uzantı | `ios/App` (XcodeGen) | CI yeşil (run 44389711940), IPA `dist/WinDrop-unsigned.ipa` + Release `v0.3.0` (1,56 MB, 18 Kas) |
+| iOS uygulaması + uzantı | `ios/App` (XcodeGen) | CI yeşil (run 51410866224), IPA `dist/WinDrop-0.3.1-unsigned.ipa` (Release'de henüz yalnız `v0.3.0` var) |
 | Aktarma/push sunucusu | `relay/` | 52 test; Cloudflare'e henüz kurulmadı |
 | Çapraz uyum | `windows/tools/WinDrop.Interop` | TCP 6/6 + relay 3/3 PASS |
-| CI | `.github/workflows/{ios,interop,windows,relay}.yml` + `ios-release.yml` (elle) | Yol filtreli + concurrency; hepsi yeşil. macOS arm64 kapasite kısıtında iş atanmayıp iptal olabilir → `gh run rerun <id> --failed` |
+| CI | `.github/workflows/{ios,interop,windows,relay}.yml` + `ios-release.yml` (elle) | Yol filtreli + concurrency; hepsi yeşil. macOS arm64 kapasite kısıtında iş atanmayıp iptal olabilir → `gh workflow run ios.yml -f runner=macos-26-intel` |
 
 Komutlar (depo kökünden; 23 Ara'dan beri yerel depo `Desktop\E\WinDrop`):
 - Windows: `dotnet test windows\WinDrop.slnx` (dotnet: `C:\Program Files\dotnet\dotnet.exe`)
@@ -43,8 +43,8 @@ Komutlar (depo kökünden; 23 Ara'dan beri yerel depo `Desktop\E\WinDrop`):
    **Taramada bildirilen, doğrulanmayan:** iOS'ta kopma sonrası devam ve `cancel` yok; etkin nokta durumunda BLE yedeğinin
    reddi; iptal/kopma sonrası PC onay penceresinin açık kalması; sürücüler arası taşımada 30 sn yanlış zaman aşımı; relay'de
    geri basınç yok.
-1. **Cihaz denemesi (Efe):** Windows 0.3.0 bu PC'de kurulu. iOS 0.3.0: GitHub Release `v0.3.0` ya da
-   `dist\WinDrop-unsigned.ipa` (aynı dosya, SHA256 `7e5c4e9e…`). IPA artık App Group yetkisini ad-hoc imzayla
+1. **0.3.1 kurulumu + cihaz denemesi (Efe):** paketler hazır, kurulmadı: `dist\WinDrop-win-x64.zip` (SHA256 `b229d252…`) ve
+   `dist\WinDrop-0.3.1-unsigned.ipa` (SHA256 `2cf2f1ff…`). Bu PC'de hâlâ 0.3.0 kurulu. IPA App Group yetkisini ad-hoc imzayla
    taşıyor → Sideloadly/SideStore grubu görür, uygulama ile paylaşım uzantısı tek kimlik olmalı (Ayarlar > Tanılama
    "Ortak kimlik"). Denenecek: iki yönde aktarım, paylaşım menüsünden gönderim, PC teklif penceresi (odak çalmıyor,
    60 sn'de ret; ses/yanıp sönme yok).
