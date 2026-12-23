@@ -12,9 +12,14 @@ on:
         description: 'Release-Push derlemesini de çalıştır'
         type: boolean
         default: false
+      runner:
+        description: 'macOS makinesi (Apple çipli makine bulunamazsa Intel)'
+        type: choice
+        options: [macos-latest, macos-26-intel]
+        default: macos-latest
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.runner || 'macos-latest' }}
   cancel-in-progress: true
 
 permissions:
@@ -40,7 +45,7 @@ jobs:
 
   app-macos:
     name: Uygulama (macOS, imzasız IPA)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -56,8 +61,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ios/WinDropKit/.build
-          key: spm-macos-${{ hashFiles('ios/WinDropKit/Package.swift', 'ios/WinDropKit/Package.resolved') }}
-          restore-keys: spm-macos-
+          key: spm-macos-${{ runner.arch }}-${{ hashFiles('ios/WinDropKit/Package.swift', 'ios/WinDropKit/Package.resolved') }}
+          restore-keys: spm-macos-${{ runner.arch }}-
 
       - name: WinDropKit swift test (CryptoKit yolu)
         working-directory: ios/WinDropKit
